@@ -446,9 +446,9 @@ hab_sum_df <- tls_with_plots %>%
   group_by(Plot_ID) %>%
   summarize(cover_mean = mean(percent_vertical_cover,na.rm=T),
             tree_mean = mean(num_trees,na.rm=T),
-            understory_percent_mean=mean(understory_percent,na.rm=T),
-            midstory_percent_mean=mean(midstory_percent,na.rm=T),
-            overstory_percent_mean=mean(overstory_percent,na.rm=T),
+            understory_percent_mean=mean(understory_voxel_occupancy,na.rm=T),
+            midstory_percent_mean=mean(midstory_voxel_occupancy,na.rm=T),
+            overstory_percent_mean=mean(canopy_voxel_occupancy,na.rm=T),
             BA_mean=mean(basal_area_m,na.rm=T),
             max_canopy_height_mean=mean(max_canopy_height_m,na.rm=T),
             pine_percent=(sum(X4_num_pines_within_1)/(sum(X4_num_pines_within_1)+sum(X5_num_hardwood_withi)))*100

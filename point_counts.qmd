@@ -53,7 +53,7 @@ survey <- read.csv("C:\\Users\\rmeyer\\Documents\\WoodpeckerNiche\\docs\\data\\o
 pc <- read.csv("C:\\Users\\rmeyer\\Documents\\WoodpeckerNiche\\docs\\data\\raw\\point_count_data.csv")
 sites <- read.csv("C:\\Users\\rmeyer\\Documents\\WoodpeckerNiche\\docs\\data\\raw\\point_count_id_site_crosswalk.csv")
 truncation_dist <- 200
-
+df_plot <- read.csv("C:\\Users\\rmeyer\\Documents\\WoodpeckerNiche\\docs\\data\\output\\df_plot_point_count_model_output.csv")
 # Filter and prepare data
 
 pc <- pc%>%
@@ -308,6 +308,16 @@ inits.list <- list(
 )
 #dim(apply(y_array, c(1, 2), max, na.rm = TRUE))
 
+
+
+```
+
+
+```{r}
+#| eval: false
+#| echo: false
+#| include: false
+
 # Fit the multi-species N-mixture model
 out_nmix <- msNMix(
   abund.formula = abund_formula,
@@ -319,16 +329,16 @@ out_nmix <- msNMix(
     alpha = 0.1
   ),
   inits = inits.list,
-  n.batch = 1000,  #3000
+  n.batch = 500,  #3000
   batch.length = 25,
   accept.rate = 0.43,
   family = "Poisson",
   n.omp.threads = 1,
   verbose = TRUE,
   n.report = 100,
-  n.burn = 500, # 2500
+  n.burn = 20, # 2500
   n.thin = 2,   # 5
-  n.chains = 2 # 3
+  n.chains = 1 # 3
 )
 
 globalmod <- (out_nmix)
@@ -355,8 +365,8 @@ alpha_intercepts <- out_nmix$alpha.samples[, grep("\\(Intercept\\)", colnames(ou
 fit_vals <- fitted(out_nmix, type = "marginal")
 # Check which species have issues
 #fit_vals$y.rep.samples  # Abundance samples by species and site
-# Step 1: Sum over visits (4th dim) → iterations × species × site
-total_abundance <- apply(fit_vals$y.rep.samples, c(1, 2, 3), sum)
+# Step 1: mean over visits (4th dim) → iterations × species × site
+total_abundance <- apply(fit_vals$y.rep.samples, c(1, 2, 3), mean)
 
 # Step 2: Summarize over iterations for each species × site
 n_iter <- dim(total_abundance)[1]
@@ -385,7 +395,9 @@ df_plot$year <- substr(df_plot$point_id, 1, 4)
 df_plot <- subset(df_plot,df_plot$year=="2025")
 df_plot$point_id <- substring(df_plot$point_id, 5)
 df_plot$point_id <- as.numeric(df_plot$point_id)
+write.csv(df_plot,"C:/Users/rmeyer/Documents/WoodpeckerNiche/docs/data/output/point_count_model_output.csv")
 ```
+
 
 ## Summary plots for results thus far...
 

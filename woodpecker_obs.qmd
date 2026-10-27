@@ -31,12 +31,58 @@ Woodpecker observation data collected thus far. Data is arranged by plot, specie
   library(ggrepel)
   library(geosphere)
   library(stars)
+  library(caret)
 
 }
 
 funk <- function(x){length(unique(x))}
 
+extract_hv_points <- function(hv, label) {
+  pts <- as.data.frame(hv@RandomPoints)
+  pts$group <- label
+  return(pts)
+}
 
+#woodpecker colors for graphs later:
+shaded_colors <- c(
+  DOWO_1 = "gray20",  
+  DOWO_2 = "gray80",  
+
+  NOFL_1 = "#B8860B",  # dark yello
+  NOFL_2 = "#FFFFE0",  # light yellow
+
+  RHWO_1 = "#67000D",  # dark red
+  RHWO_2 = "#FB6A4A",  # light red
+
+  RBWO_1 = "#4A1486",  # dark purple
+  RBWO_2 = "#9E9AC8",  # light purple
+
+  RCWO_1 = "#08306B",  # dark violet
+  RCWO_2 = "#6BAED6",  # light violet-blue
+
+  PIWO_1 = "#006D2C",  # dark teal-green
+  PIWO_2 = "#A1D99B"   # light teal-green
+)
+
+#simple species colors for graphs later:
+sp_colors <- c(
+  DOWO = "gray20",  
+  NOFL = "#B8860B",  # dark yello
+  RHWO = "#FB6A4A",  # dark red
+  RBWO = "#9E9AC8",  # dark purple
+  RCWO = "#6BAED6",  # dark violet
+  PIWO = "#A1D99B"  # dark teal-green
+)
+
+#shape by genus relationship
+sp_shape <- c(
+  DOWO = 16,  # circle
+  NOFL = 18,   # diamond
+  RHWO = 15,  # square
+  RBWO = 15,  # square
+  RCWO = 16,  # circle
+  PIWO = 17   # triangle
+)
 ```
 
 ```{r}
@@ -56,6 +102,11 @@ plots <- st_read("C:\\Users\\rmeyer\\Documents\\WoodpeckerNiche\\docs\\data\\raw
 
 df <- merge(x=parent_form,y=child_form,by.x="ec5_uuid",by.y="ec5_parent_uuid")
 
+
+#load data from other codes for analysis
+
+veg_data <- read.csv("C:/Users/rmeyer/Documents/WoodpeckerNiche/docs/data/output/habitat_summary_per_plot.csv")
+point_count_data <- read.csv("C:/Users/rmeyer/Documents/WoodpeckerNiche/docs/data/output/point_count_model_output.csv")
 
 
 ###### clean data ######
@@ -236,14 +287,14 @@ colnames(pivoted_data) <- c("year","month","Species",1:32)
 
 
 #make colors for the plots so they match somewhat
-shaded_colors <- c(
-  DOWO = "gray50",
-  NOFL = "#FFFFE0",  # dark yellow
-  RHWO = "#FB6A4A",  # dark red
-  RBWO = "#9E9AC8",  # dark purple
-  RCWO = "#6BAED6",  # dark violet
-  PIWO = "#A1D99B"  # dark teal-green
-)
+#shaded_colors <- c(
+#  DOWO = "gray50",
+#  NOFL = "#FFFFE0",  # dark yellow
+#  RHWO = "#FB6A4A",  # dark red
+#  RBWO = "#9E9AC8",  # dark purple
+#  RCWO = "#6BAED6",  # dark violet
+#  PIWO = "#A1D99B"  # dark teal-green
+#)
 
 
 ```
@@ -288,7 +339,7 @@ sp_comp_plot_current_year <- ggplot(tab_pct, aes(x = Plot, y = Percent, fill = S
   geom_bar(stat = "identity") +
   geom_text(data = plot_totals, aes(x = Plot, y = 102, label = TotalCount),
             inherit.aes = FALSE, size = 3, vjust = 0) +
-  scale_fill_manual(values = shaded_colors)+
+  scale_fill_manual(values = sp_colors)+
   labs(
     title = "Woodpecker Composition by Plot (2026 only)",
     subtitle = "Total count shown above each bar",
@@ -345,7 +396,7 @@ sp_comp_plot <- ggplot(tab_pct, aes(x = Plot, y = Percent, fill = Species)) +
   geom_bar(stat = "identity") +
   geom_text(data = plot_totals, aes(x = Plot, y = 102, label = TotalCount),
             inherit.aes = FALSE, size = 3, vjust = 0) +
-  scale_fill_manual(values = shaded_colors)+
+  scale_fill_manual(values = sp_colors)+
   labs(
     title = "Woodpecker Composition by Plot (All Years and Months Combined)",
     subtitle = "Total count shown above each bar",
@@ -366,7 +417,7 @@ pivoted_summary <- pivoted_data %>%
 # Plot using ggplot2
 hist<-ggplot(pivoted_summary, aes(x = factor(month), y = Total, fill = Species)) +
   geom_col(position = "stack") + 
-  scale_fill_manual(values = shaded_colors)+
+  scale_fill_manual(values = sp_colors)+
   labs(x = "Month", y = "Total Observations", title = "Species Observations by Month for Both Years") +
   scale_y_continuous(expand=c(0, 0))+ 
   theme_bw()
@@ -718,26 +769,6 @@ create_pie(chart_df, "species", "substrate",TRUE)
 ################################
 ##### getting hypervolumes #####
 
-#woodpecker colors for graphs later:
-shaded_colors <- c(
-  DOWO_1 = "gray20",  
-  DOWO_2 = "gray80",  
-
-  NOFL_1 = "#B8860B",  # dark yello
-  NOFL_2 = "#FFFFE0",  # light yellow
-
-  RHWO_1 = "#67000D",  # dark red
-  RHWO_2 = "#FB6A4A",  # light red
-
-  RBWO_1 = "#4A1486",  # dark purple
-  RBWO_2 = "#9E9AC8",  # light purple
-
-  RCWO_1 = "#08306B",  # dark violet
-  RCWO_2 = "#6BAED6",  # light violet-blue
-
-  PIWO_1 = "#006D2C",  # dark teal-green
-  PIWO_2 = "#A1D99B"   # light teal-green
-)
 
 hyper_df <- df %>% dplyr::select("X8_Species","X3_Plot_number","month_num","X10_Foraging_type","X11_Substrate","X12_where","X13_if_dead_decay_cla","X15_tree_size_class","X22_height_ratio","tree_type","X16_time_spent_sec","time_since_burn")
 colnames(hyper_df) <- c("species","plot","month","foraging_type","substrate","where","decay_class","tree_size","height_ratio","tree_type","time","time_since_burn")
@@ -1082,332 +1113,7 @@ pcoa_plot2
 
 
 ```{r}
-#| echo: false
-#| message: false
-#| include: false
-##############################################
-##### getting hypervolumes real analysis #####
-
-#make month col
-df$month_name <- format(df$X6_date, format = "%B")
-df$month_num <- format(df$X6_date, format = "%m")
-
-hyper_df <- df %>% dplyr::select("X8_Species","X3_Plot_number","month_num","X10_Foraging_type","X11_Substrate","X12_where","X13_if_dead_decay_cla","X15_tree_size_class","X22_height_ratio","tree_type","X16_time_spent_sec","time_since_burn")
-colnames(hyper_df) <- c("species","plot","month","foraging_type","substrate","where","decay_class","tree_size","height_ratio","tree_type","time","time_since_burn")
-hyper_df$plot <- paste0(hyper_df$plot,"_",hyper_df$time_since_burn)
-hyper_df$time_since_burn <- NULL
-
-# Step 1: Bin the height_ratio values
-hyper_df2 <- hyper_df %>%
-  mutate(
-    height_bin = case_when(
-      height_ratio == 0 ~ "0",
-      height_ratio >= 1 & height_ratio <= 25 ~ "1-25",
-      height_ratio >= 26 & height_ratio <= 50 ~ "26-50",
-      height_ratio >= 51 & height_ratio <= 75 ~ "51-75",
-      height_ratio >= 76 & height_ratio <= 100 ~ "76-100",
-      TRUE ~ "unknown"
-    )
-  )%>%
-  select(-height_ratio,-tree_size)#species, foraging_type, substrate, where, decay_class, tree_size, height_bin, time)
-
-# reduce decay class for now to just alive or dead
-
-hyper_df2$decay_class <- sub("1 live tree", "live_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("2 recently dead, needles present", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("3 dead ﹤3yr, tertiary limbs decaying", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("4 loss of most tertiary limbs, secondary limbs present", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("5 loss most of secondary limbs", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("6 broken off top, bole intact", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("7 bole decaying 3-6m tall", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("8 well-decayed bole, ﹤3m", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("9 no tree", "no_tree", hyper_df2$decay_class)
-
-hyper_df2$where <- sub("lower bole (below first secondary limb)", "bole", hyper_df2$where,fixed=T)
-hyper_df2$where <- sub("upper bole (above first secondary limb)", "bole", hyper_df2$where,fixed=T)
-
-#if its ground, make it one thing. Same for air.
-hyper_df2$decay_class[hyper_df2$substrate == "ground"] <- "ground" 
-hyper_df2$decay_class[hyper_df2$substrate == "air"] <- "air"
-hyper_df2$tree_type[hyper_df2$substrate == "air"] <- "NA"
-
-hyper_df2 <- subset(hyper_df2,hyper_df2$species!="HAWO")  #remove HAWO for now
-hyper_df2$month <- NULL
-
-#hyper_df2$foraging_type <- NULL
-
-
-
-uni_cols <- length(c(unique(c(unique(hyper_df2$substrate),
-       unique(hyper_df2$where),
-       unique(hyper_df2$foraging_type),
-       unique(hyper_df2$decay_class),
-       unique(hyper_df2$height_bin),
-       unique(hyper_df2$tree_type)))))
-
-#prep dummy table for for() loop
-hyper_data_wide <- as.data.frame(matrix(NA,ncol=2+uni_cols,nrow=1))
-colnames(hyper_data_wide) <- c("species","plot",unique(c(unique(hyper_df2$substrate),
-       unique(hyper_df2$where),
-       unique(hyper_df2$foraging_type),
-       unique(hyper_df2$decay_class),
-       unique(hyper_df2$height_bin),
-       unique(hyper_df2$tree_type))))
-
-#loops needed are length of uni
-uni <- unique(hyper_df2[, c("species", "plot")])
-
-# Loop through each uniqu combo of species and plot
-for(i in 1:nrow(uni)) {
-  current_species <- uni$species[i]
-  current_plot <- uni$plot[i]
-  
-    # Subset data for this combination
-  subset_data <- hyper_df2[hyper_df2$species == current_species & 
-                           hyper_df2$plot == current_plot, ]
-hyper_data_wide_temp <- as.data.frame(matrix(NA,ncol=2+uni_cols,nrow=1))
-colnames(hyper_data_wide_temp) <- c("species","plot",unique(c(unique(hyper_df2$substrate),
-       unique(hyper_df2$where),
-       unique(hyper_df2$foraging_type),
-       unique(hyper_df2$decay_class),
-       unique(hyper_df2$height_bin),
-       unique(hyper_df2$tree_type))))
-
-
-
-      # Calculate proportion time for each unique w value (substrate)
-time_by_group <- subset_data %>%
-  group_by(substrate) %>%
-  summarise(prop_time = sum(time)/sum(subset_data$time))
-
-# Fill into other dataframe where column names match w values
-for(h in 1:nrow(time_by_group)) {
-  w_value <- time_by_group$substrate[h]
-  time_value <- time_by_group$prop_time[h]
-  
-  # If hyper_data_wide_temp has a column with that w value name
-  if(w_value %in% names(hyper_data_wide_temp)) {
-    hyper_data_wide_temp[[w_value]] <- time_value
-  }
-}#end for loop
-
-
-
-
-
-
-# where
-time_by_group <- subset_data %>%
-  group_by(where) %>%
-  summarise(prop_time = sum(time)/sum(subset_data$time))
-
-# Fill into other dataframe where column names match w values
-for(h in 1:nrow(time_by_group)) {
-  w_value <- time_by_group$where[h]
-  time_value <- time_by_group$prop_time[h]
-  
-  # If hyper_data_wide_temp has a column with that w value name
-  if(w_value %in% names(hyper_data_wide_temp)) {
-    hyper_data_wide_temp[[w_value]] <- time_value
-  }
-}#end for loop
-
-
-
-
-
-# foraging
-time_by_group <- subset_data %>%
-  group_by(foraging_type) %>%
-  summarise(prop_time = sum(time)/sum(subset_data$time))
-
-# Fill into other dataframe where column names match w values
-for(h in 1:nrow(time_by_group)) {
-  w_value <- time_by_group$foraging_type[h]
-  time_value <- time_by_group$prop_time[h]
-  
-  # If hyper_data_wide_temp has a column with that w value name
-  if(w_value %in% names(hyper_data_wide_temp)) {
-    hyper_data_wide_temp[[w_value]] <- time_value
-  }
-}#end for loop
-
-
-
-
-
-
-#decay_class
-
-time_by_group <- subset_data %>%
-  group_by(decay_class) %>%
-  summarise(prop_time = sum(time)/sum(subset_data$time))
-
-# Fill into other dataframe where column names match w values
-for(h in 1:nrow(time_by_group)) {
-  w_value <- time_by_group$decay_class[h]
-  time_value <- time_by_group$prop_time[h]
-  
-  # If hyper_data_wide_temp has a column with that w value name
-  if(w_value %in% names(hyper_data_wide_temp)) {
-    hyper_data_wide_temp[[w_value]] <- time_value
-  }
-}#end for loop
-
-
-
-
-
-#height bin
-
-time_by_group <- subset_data %>%
-  group_by(height_bin) %>%
-  summarise(prop_time = sum(time)/sum(subset_data$time))
-
-# Fill into other dataframe where column names match w values
-for(h in 1:nrow(time_by_group)) {
-  w_value <- time_by_group$height_bin[h]
-  time_value <- time_by_group$prop_time[h]
-  
-  # If hyper_data_wide_temp has a column with that w value name
-  if(w_value %in% names(hyper_data_wide_temp)) {
-    hyper_data_wide_temp[[w_value]] <- time_value
-  }
-}#end for loop
-
-#height bin
-
-time_by_group <- subset_data %>%
-  group_by(tree_type) %>%
-  summarise(prop_time = sum(time)/sum(subset_data$time))
-
-# Fill into other dataframe where column names match w values
-for(h in 1:nrow(time_by_group)) {
-  w_value <- time_by_group$tree_type[h]
-  time_value <- time_by_group$prop_time[h]
-  
-  # If hyper_data_wide_temp has a column with that w value name
-  if(w_value %in% names(hyper_data_wide_temp)) {
-    hyper_data_wide_temp[[w_value]] <- time_value
-  }
-}#end for loop
-
-
-
-# add uni info
-hyper_data_wide_temp$species <- current_species
-hyper_data_wide_temp$plot <- current_plot
-
-  #bind to hyper_data_wide
-  hyper_data_wide <- rbind(hyper_data_wide,hyper_data_wide_temp)
-  
-}#end for loop
-
-hyper_data_wide <- hyper_data_wide %>%
-  filter(if_any(everything(), ~ !is.na(.))) %>%  # keep rows with at least one non-NA
-  replace(is.na(.), 0)  # replace remaining NAs with 0
-
-
-
-
-#########################
-#####  Ordinations  #####
-
-#data_df <- hyper_data_wide %>%
-#  select(-species,-plot)
-
-#birds <- vegdist(data_df, "bray")
-
-
-### PCoA
-
-#pcoa_result <- cmdscale(birds, eig = TRUE, k = 5) # k = number of dimensions
-# see contributions
-#cont <- cor(data_df,pcoa_result$points)
-# plot the skree line
-#eigenvalues <- pcoa_result$eig[1:5]
-#propVar <- eigenvalues/sum(eigenvalues)
-#cumVar <- cumsum(propVar)
-#PCoA_Table <- cbind(eigenvalues, propVar, cumVar)
-#PCoA_Table
-#plot(eigenvalues)
-#lines(lowess(eigenvalues))
-
-#pcoa_result <- cmdscale(birds, eig = TRUE, k = 3) # k = number of dimensions
-#pcoa_scores <- pcoa_result$points
-
-#pcoa_df <- data.frame(pcoa_scores, sp=hyper_data_wide$species)
-#RCWO <- as.matrix(pcoa_df[pcoa_df$sp=="RCWO", 1:3])
-#RBWO <- as.matrix(pcoa_df[pcoa_df$sp=="RBWO", 1:3])
-#RHWO <- as.matrix(pcoa_df[pcoa_df$sp=="RHWO", 1:3])
-#DOWO <- as.matrix(pcoa_df[pcoa_df$sp=="DOWO", 1:3])
-#NOFL <- as.matrix(pcoa_df[pcoa_df$sp=="NOFL", 1:3])
-#PIWO <- as.matrix(pcoa_df[pcoa_df$sp=="PIWO", 1:3])
-
-# PCA (transformation)
-data_df <- hyper_data_wide %>%
-  select(-species,-plot,-other,-`0`)
-
-comp_df <- compositions::acomp(data_df)
-clr_df <- compositions::clr(comp_df)
-clr_df <- as.data.frame(clr_df)
-
-#check multivariate normality
-mvn_result <- MVN::mvn(data=clr_df)
-mvnormtest::mshapiro.test(t(clr_df))  # requires transposed data, max 5000 obs
-
-# PCA
-pca_result <- prcomp(clr_df, scale. = FALSE, center = TRUE)
-plot(pca_result, type = "l") #skree plot
-biplot(pca_result)
-
-pca_scores <- as.data.frame(pca_result$x[,1:3])
-
-pca_df <- data.frame(pca_scores, sp=hyper_data_wide$species)
-RCWO <- as.matrix(pca_df[pca_df$sp=="RCWO", 1:3])
-RBWO <- as.matrix(pca_df[pca_df$sp=="RBWO", 1:3])
-RHWO <- as.matrix(pca_df[pca_df$sp=="RHWO", 1:3])
-DOWO <- as.matrix(pca_df[pca_df$sp=="DOWO", 1:3])
-NOFL <- as.matrix(pca_df[pca_df$sp=="NOFL", 1:3])
-PIWO <- as.matrix(pca_df[pca_df$sp=="PIWO", 1:3])
-
-hv_RCWO <- hypervolume_box(RCWO)
-hv_RBWO <- hypervolume_box(RBWO)
-hv_RHWO <- hypervolume_box(RHWO)
-hv_DOWO <- hypervolume_box(DOWO)
-hv_NOFL <- hypervolume_box(NOFL)
-hv_PIWO <- hypervolume_box(PIWO)
-
-overlap <- hypervolume_overlap_statistics(hypervolume_set(hv_RCWO, hv_RBWO, check.memory=FALSE,verbose=T))
-
-plot(hypervolume_set(hv_RCWO, hv_RBWO, check.memory=FALSE,verbose=T), pairplot=TRUE)
-
-
-# Extract points from hypervolumes
-df_a <- data.frame(hv_RCWO@RandomPoints, rank="A")
-df_b <- data.frame(hv_RBWO@RandomPoints, rank="B")
-df_all <- rbind(df_a, df_b)
-
-# Plot first 2 PCoA axes
-ggplot(df_all, aes(x=PC1, y=PC2, color=rank, fill=rank)) +
-  geom_point(alpha=0.3) +
-  stat_ellipse(level=0.95, geom="polygon", alpha=0.2) +
-  theme_minimal() +
-  labs(x="PC1", y="PC2")
-
-hv_list <- hypervolume_join(hv_RCWO, hv_RBWO, hv_RHWO, hv_DOWO, hv_NOFL, hv_PIWO)
-
-# Visualize (3D)
-#plot(hv_list, pairwise = TRUE, colors = c("#08306B", "#4A1486", "#67000D","gray20","#B8860B","#006D2C"), show.3d = TRUE,show.density = T)
-
-# visualize (2D)
-#plot(hv_RCWO, col=rgb(1,0,0,0.3), pch=16)  # Red, semi-transparent
-#plot(hv_RBWO, col=rgb(0,0,1,0.3), pch=16, add=TRUE)  # Blue, overlay
-#legend("topright", legend=c("RCWO", "RBWO"), 
-#       col=c(rgb(1,0,0,0.3), rgb(0,0,1,0.3)), pch=16)
-```
-
-```{r}
+#| eval: false
 #| echo: false
 #| message: false
 #| include: false
@@ -1418,43 +1124,75 @@ hv_list <- hypervolume_join(hv_RCWO, hv_RBWO, hv_RHWO, hv_DOWO, hv_NOFL, hv_PIWO
 #df$month_name <- format(df$X6_date, format = "%B")
 #df$month_num <- format(df$X6_date, format = "%m")
 
-hyper_df <- df %>% dplyr::select("X8_Species","X3_Plot_number","month_num","X10_Foraging_type","X11_Substrate","X12_where","X13_if_dead_decay_cla","X15_tree_size_class","X22_height_ratio","tree_type","X16_time_spent_sec","time_since_burn")
-colnames(hyper_df) <- c("species","plot","month","foraging_type","substrate","where","decay_class","tree_size","height_ratio","tree_type","time","time_since_burn")
+hyper_df <- df %>% dplyr::select("X8_Species","X3_Plot_number","month_num","X10_Foraging_type","X11_Substrate","X12_where","X13_if_dead_decay_cla","X15_tree_size_class","X22_height_ratio","tree_type","X16_time_spent_sec","time_since_burn","year")
+colnames(hyper_df) <- c("species","plot","month","foraging_type","substrate","where","decay_class","tree_size","height_ratio","tree_type","time","time_since_burn","year")
 hyper_df$plot <- paste0(hyper_df$plot,"_",hyper_df$time_since_burn)
 hyper_df$time_since_burn <- NULL
 
-# Step 1: Bin the height_ratio values
+# explore height bin
+#ggplot(hyper_df, aes(x=time,y=height_ratio,color=species))+geom_point()
+#ggplot(hyper_df, aes(x=species,y=height_ratio,size=time))+geom_jitter()
+#ggplot(hyper_df, aes(x=species,y=tree_size,size=time))+geom_jitter()
+
+# Bin the height_ratio values
 hyper_df2 <- hyper_df %>%
   mutate(
     height_bin = case_when(
       height_ratio == 0 ~ "0",
-      height_ratio >= 1 & height_ratio <= 25 ~ "1-25",
-      height_ratio >= 26 & height_ratio <= 50 ~ "26-50",
-      height_ratio >= 51 & height_ratio <= 75 ~ "51-75",
-      height_ratio >= 76 & height_ratio <= 100 ~ "76-100",
+      height_ratio >= 1 & height_ratio <= 50 ~ "Low_on_tree",
+      height_ratio >= 51 & height_ratio <= 100 ~ "high_on_tree",
       TRUE ~ "unknown"
     )
   )%>%
-  select(-height_ratio,-tree_size)#species, foraging_type, substrate, where, decay_class, tree_size, height_bin, time)
+#    mutate(
+#    height_bin = case_when(
+#      height_ratio == 0 ~ "0",
+#      height_ratio >= 1 & height_ratio <= 25 ~ "1-25",
+#      height_ratio >= 26 & height_ratio <= 50 ~ "26-50",
+#      height_ratio >= 51 & height_ratio <= 75 ~ "51-75",
+#      height_ratio >= 76 & height_ratio <= 100 ~ "76-100",
+#      TRUE ~ "unknown"
+#    )
+#  )%>%
+  mutate(
+    tree_bin = case_when(
+      tree_size == "1-10cm" ~ "small_tree",
+      tree_size == "11-20cm" ~ "small_tree",
+      tree_size == "21-30cm" ~ "small_tree",
+      tree_size == "31-40cm" ~ "large_tree",
+      tree_size == "41-50cm" ~ "large_tree",
+      tree_size == "51-60cm" ~ "large_tree",
+      tree_size == "61-70cm" ~ "large_tree",
+      tree_size == "70+cm" ~ "large_tree",
+      tree_size == "NA" ~ "not_tree",
+      TRUE ~ "unknown"
+    )
+  )%>%
+    mutate(
+    decay_bin = case_when(
+      decay_class == "1 live tree" ~ "live_tree",
+      decay_class == "2 recently dead, needles present" ~ "dead_tree",
+      decay_class == "3 dead ﹤3yr, tertiary limbs decaying" ~ "dead_tree",
+      decay_class == "4 loss of most tertiary limbs" ~ "dead_tree",
+      decay_class == "4 loss of most tertiary limbs, secondary limbs present" ~ "dead_tree", #not sure how htis snuck in here
+      decay_class == "5 loss most of secondary limbs" ~ "dead_tree",
+      decay_class == "6 broken off top, bole intact" ~ "dead_tree",
+      decay_class == "7 bole decaying 3-6m tall" ~ "dead_tree",
+      decay_class == "8 well-decayed bole, ﹤3m" ~ "dead_tree",
+      decay_class == "9 no tree" ~ "no_tree",
+      TRUE ~ "unknown"
+    )
+  )%>%
+  select(-height_ratio,-tree_size,-decay_class)#species, foraging_type, substrate, where, decay_class, tree_size, height_bin, time)
 
 # reduce decay class for now to just alive or dead
-
-hyper_df2$decay_class <- sub("1 live tree", "live_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("2 recently dead, needles present", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("3 dead ﹤3yr, tertiary limbs decaying", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("4 loss of most tertiary limbs, secondary limbs present", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("5 loss most of secondary limbs", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("6 broken off top, bole intact", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("7 bole decaying 3-6m tall", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("8 well-decayed bole, ﹤3m", "dead_tree", hyper_df2$decay_class)
-hyper_df2$decay_class <- sub("9 no tree", "no_tree", hyper_df2$decay_class)
 
 hyper_df2$where <- sub("lower bole (below first secondary limb)", "bole", hyper_df2$where,fixed=T)
 hyper_df2$where <- sub("upper bole (above first secondary limb)", "bole", hyper_df2$where,fixed=T)
 
 #if its ground, make it one thing. Same for air.
-hyper_df2$decay_class[hyper_df2$substrate == "ground"] <- "ground" 
-hyper_df2$decay_class[hyper_df2$substrate == "air"] <- "air"
+hyper_df2$decay_bin[hyper_df2$substrate == "ground"] <- "ground" 
+hyper_df2$decay_bin[hyper_df2$substrate == "air"] <- "air"
 hyper_df2$tree_type[hyper_df2$substrate == "air"] <- "NA"
 
 hyper_df2 <- subset(hyper_df2,hyper_df2$species!="HAWO")  #remove HAWO for now
@@ -1473,32 +1211,59 @@ hyper_df2$month <- NULL
 
 
 
+
+
+#
+
+
+
+
 #
 
 
 
 
 
-uni_cols <- length(c(unique(c(unique(hyper_df2$substrate),
-       unique(hyper_df2$where),
-       unique(hyper_df2$foraging_type),
-       unique(hyper_df2$decay_class),
-       unique(hyper_df2$height_bin),
-       unique(hyper_df2$tree_type)))))
+
+
+
+
+#
+
+
+
+
+
+##### species by plot ######
+
+
+#
+
+
+
+
+
+
+#
+
+
+#plot by species, breakdown for overlap
+
 
 #prep dummy table for for() loop
-hyper_data_wide <- as.data.frame(matrix(NA,ncol=3+uni_cols,nrow=1))
-colnames(hyper_data_wide) <- c("species","plot","n",unique(c(unique(hyper_df2$substrate),
-       unique(hyper_df2$where),
-       unique(hyper_df2$foraging_type),
-       unique(hyper_df2$decay_class),
-       unique(hyper_df2$height_bin),
-       unique(hyper_df2$tree_type))))
+hyper_df_proptime <- data.frame()
+
 
 #loops needed are length of uni
-uni <- unique(hyper_df2[, c("species", "plot")])
+hyper_df2o <- hyper_df2
+hyper_df2$burn <- str_split_fixed(hyper_df2$plot, "_", n = 2)[,2]
+hyper_df2$plot <- gsub("_","",substr(hyper_df2$plot, 1, 2))
+uni <- unique(hyper_df2[, c("species", "plot")])   # 158 species-plot combinations 
+#                                                    out of a total of 480 possible 
+#                                                    pairs across 32 plots.
 
-# Loop through each uniqu combo of species and plot
+# Loop through each uniqu combo of species and plot to adjust time spent for each observation
+# obs time / sum(total time observed for that species at that plot)
 for(i in 1:nrow(uni)) {
   current_species <- uni$species[i]
   current_plot <- uni$plot[i]
@@ -1506,182 +1271,912 @@ for(i in 1:nrow(uni)) {
     # Subset data for this combination
   subset_data <- hyper_df2[hyper_df2$species == current_species & 
                            hyper_df2$plot == current_plot, ]
-hyper_data_wide_temp <- as.data.frame(matrix(NA,ncol=3+uni_cols,nrow=1))
-colnames(hyper_data_wide_temp) <- c("species","plot","n",unique(c(unique(hyper_df2$substrate),
-       unique(hyper_df2$where),
-       unique(hyper_df2$foraging_type),
-       unique(hyper_df2$decay_class),
-       unique(hyper_df2$height_bin),
-       unique(hyper_df2$tree_type))))
-
-
-      # Calculate proportion time for each unique w value (substrate)
-time_by_group <- subset_data %>%
-  group_by(substrate) %>%
-  summarise(prop_time = sum(time)/sum(subset_data$time))
-
-# Fill into other dataframe where column names match w values
-for(h in 1:nrow(time_by_group)) {
-  w_value <- time_by_group$substrate[h]
-  time_value <- time_by_group$prop_time[h]
+  temp_sum <- sum(subset_data$time)
+  subset_data$time <- subset_data$time/temp_sum
+  hyper_df_proptime <- rbind(hyper_df_proptime,subset_data)
   
-  # If hyper_data_wide_temp has a column with that w value name
-  if(w_value %in% names(hyper_data_wide_temp)) {
-    hyper_data_wide_temp[[w_value]] <- time_value
-  }
+
 }#end for loop
 
 
+#data now has proportion of time spent doing that activity relative to all observations of that species in that plot
+#head(hyper_df_proptime)
 
 
+#log the time to truncate teh outliers. however, if only 1 sample was taken, 
+#   then the proportion will be 1 and log(1) = 0 so it will be all 0s 
 
+hyper_df_proptime$time <- log(hyper_df_proptime$time)
 
-# where
-time_by_group <- subset_data %>%
-  group_by(where) %>%
-  summarise(prop_time = sum(time)/sum(subset_data$time))
+#remove rows with all 0s
+hyper_df_proptime <- subset(hyper_df_proptime,hyper_df_proptime$time<0)
 
-# Fill into other dataframe where column names match w values
-for(h in 1:nrow(time_by_group)) {
-  w_value <- time_by_group$where[h]
-  time_value <- time_by_group$prop_time[h]
-  
-  # If hyper_data_wide_temp has a column with that w value name
-  if(w_value %in% names(hyper_data_wide_temp)) {
-    hyper_data_wide_temp[[w_value]] <- time_value
-  }
-}#end for loop
+#hyper_df_proptime <- hyper_df2
+pivot_sp <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  select(row_id,species,plot,year,burn)
+pivot_f <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = foraging_type, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-substrate,-where,-decay_bin,-tree_type,-height_bin,-tree_bin)
+pivot_s <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = substrate, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-where,-decay_bin,-tree_type,-height_bin,-tree_bin)
+pivot_w <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = where, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-decay_bin,-tree_type,-height_bin,-tree_bin,
+         -air,-ground,-other) # in substrates
+pivot_d <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = decay_bin, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-height_bin,-tree_bin,
+         -air,-ground) #these are in substrate
+pivot_t <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = tree_type, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-decay_bin,-height_bin,-tree_bin,
+         -`NA`) #this is ground, which is substrate
+pivot_h <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = height_bin, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-decay_bin,-tree_bin)
+pivot_tree <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = tree_bin, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-decay_bin,-height_bin,
+         -not_tree)
 
+#combine
+wide_hyper <- pivot_sp%>%
+  left_join(pivot_f,by="row_id")%>%
+  left_join(pivot_s,by="row_id")%>%
+  left_join(pivot_w,by="row_id")%>%
+  left_join(pivot_d,by="row_id")%>%
+  left_join(pivot_t,by="row_id")%>%
+  left_join(pivot_h,by="row_id")%>%
+  left_join(pivot_tree,by="row_id")
 
-
-
-
-# foraging
-time_by_group <- subset_data %>%
-  group_by(foraging_type) %>%
-  summarise(prop_time = sum(time)/sum(subset_data$time))
-
-# Fill into other dataframe where column names match w values
-for(h in 1:nrow(time_by_group)) {
-  w_value <- time_by_group$foraging_type[h]
-  time_value <- time_by_group$prop_time[h]
-  
-  # If hyper_data_wide_temp has a column with that w value name
-  if(w_value %in% names(hyper_data_wide_temp)) {
-    hyper_data_wide_temp[[w_value]] <- time_value
-  }
-}#end for loop
-
-
-
-#decay_class
-
-time_by_group <- subset_data %>%
-  group_by(decay_class) %>%
-  summarise(prop_time = sum(time)/sum(subset_data$time))
-
-# Fill into other dataframe where column names match w values
-for(h in 1:nrow(time_by_group)) {
-  w_value <- time_by_group$decay_class[h]
-  time_value <- time_by_group$prop_time[h]
-  
-  # If hyper_data_wide_temp has a column with that w value name
-  if(w_value %in% names(hyper_data_wide_temp)) {
-    hyper_data_wide_temp[[w_value]] <- time_value
-  }
-}#end for loop
-
-
-
-#height bin
-
-time_by_group <- subset_data %>%
-  group_by(height_bin) %>%
-  summarise(prop_time = sum(time)/sum(subset_data$time))
-
-# Fill into other dataframe where column names match w values
-for(h in 1:nrow(time_by_group)) {
-  w_value <- time_by_group$height_bin[h]
-  time_value <- time_by_group$prop_time[h]
-  
-  # If hyper_data_wide_temp has a column with that w value name
-  if(w_value %in% names(hyper_data_wide_temp)) {
-    hyper_data_wide_temp[[w_value]] <- time_value
-  }
-}#end for loop
-
-#height bin
-
-time_by_group <- subset_data %>%
-  group_by(tree_type) %>%
-  summarise(prop_time = sum(time)/sum(subset_data$time))
-
-# Fill into other dataframe where column names match w values
-for(h in 1:nrow(time_by_group)) {
-  w_value <- time_by_group$tree_type[h]
-  time_value <- time_by_group$prop_time[h]
-  
-  # If hyper_data_wide_temp has a column with that w value name
-  if(w_value %in% names(hyper_data_wide_temp)) {
-    hyper_data_wide_temp[[w_value]] <- time_value
-  }
-}#end for loop
-
-
-
-# add uni info
-hyper_data_wide_temp$species <- current_species
-hyper_data_wide_temp$plot <- current_plot
-hyper_data_wide_temp$n <- nrow(subset_data)
-
-  #bind to hyper_data_wide
-  hyper_data_wide <- rbind(hyper_data_wide,hyper_data_wide_temp)
-  
-}#end for loop
-
-hyper_data_wide <- hyper_data_wide %>%
-  filter(if_any(everything(), ~ !is.na(.))) %>%  # keep rows with at least one non-NA
-  replace(is.na(.), 0)  # replace remaining NAs with 0
-
-####
-
+wide_hyper[is.na(wide_hyper)] <- 0
 
 
 
 ####
+pca_dat  <- wide_hyper %>%
+  select(-row_id,-species,-plot,-year,-burn,-`0`)
 
 
-####
+#comp_df <- compositions::acomp(pca_dat )
+#clr_df <- compositions::clr(comp_df)
+#clr_df <- as.data.frame(clr_df)
+#dist_matrix <- vegdist(df, method = "jaccard")
+#check multivariate normality
+#library(caret)
+#caret::findLinearCombos(pca_dat)
 
-# for each plot
+# ground is predicted by any other 'not ground' column, so we can get rid of it. 
+# pine is predicted by 'not hardwood'
+#live tree is predicted by 'not dead tree'
+# hawking is explained by the 'air' substrate
+#pca_dat <- pca_dat%>%
+#  select(-ground,-Hardwood,-dead_tree,-Hawking)
+#caret::findLinearCombos(pca_dat) #that fixed it
 
-# for each time since fire
+#mvn_result <- MVN::mvn(data=clr_df)
+#mvnormtest::mshapiro.test(t(pca_dat)) 
+#Matrix::rankMatrix(pca_dat)
+# PCA
 
-# for each species pair
+pca_result <- prcomp(pca_dat, scale. = T, center = TRUE) #scales it since there are outliers
 
-#quantify overlap
+# hellinger vegdist(decostand(comm,"hellinger"), "euclidean")
+
+pca_result <- prcomp(decostand(pca_dat,"hellinger"), scale. = T, center = TRUE) #scales it since there are outliers
+plot(pca_result, type = "l") #skree plot, first 2 axis matter most
+biplot(pca_result)
+
+num_pcs_to_keep <- 3
+pca_scores <- as.data.frame(pca_result$x[,1:num_pcs_to_keep])
+
+pca_df <- data.frame(pca_scores, sp=wide_hyper$species)
+
+#check for outliers
+outlier_flags <- pca_df %>%
+  mutate(across(c(PC1, PC2, PC3), 
+                ~ (. < quantile(., 0.25, na.rm = TRUE) - 1.5 * IQR(., na.rm = TRUE)) |
+                  (. > quantile(., 0.75, na.rm = TRUE) + 1.5 * IQR(., na.rm = TRUE)),
+                .names = "{.col}_outlier"))
+#inspect outliers
+outliers <- wide_hyper[outlier_flags$PC1_outlier | outlier_flags$PC2_outlier | outlier_flags$PC3_outlier, ]
+
+
+# explore data
+RCWO <- as.matrix(pca_df[pca_df$sp=="RCWO", 1:num_pcs_to_keep])
+RBWO <- as.matrix(pca_df[pca_df$sp=="RBWO", 1:num_pcs_to_keep])
+RHWO <- as.matrix(pca_df[pca_df$sp=="RHWO", 1:num_pcs_to_keep])
+DOWO <- as.matrix(pca_df[pca_df$sp=="DOWO", 1:num_pcs_to_keep])
+NOFL <- as.matrix(pca_df[pca_df$sp=="NOFL", 1:num_pcs_to_keep])
+PIWO <- as.matrix(pca_df[pca_df$sp=="PIWO", 1:num_pcs_to_keep])
 
 
 
-#final table should be species pair, plot, time since fire, 
+hv_RCWO <- hypervolume_gaussian(RCWO)
+hv_RBWO <- hypervolume_gaussian(RBWO)
+hv_RHWO <- hypervolume_gaussian(RHWO)
+hv_DOWO <- hypervolume_gaussian(DOWO)
+hv_NOFL <- hypervolume_gaussian(NOFL)
+hv_PIWO <- hypervolume_gaussian(PIWO)
+
+
+hv_df <- bind_rows(
+  extract_hv_points(hv_RCWO, "RCWO"),
+  extract_hv_points(hv_RBWO, "RBWO"),
+  extract_hv_points(hv_RHWO, "RHWO"),
+  extract_hv_points(hv_DOWO, "DOWO"),
+  extract_hv_points(hv_NOFL, "NOFL"),
+  extract_hv_points(hv_PIWO, "PIWO")
+)
+
+# Plot using the first 2 axes (adjust column names to match your data)
+
+# get data for factor loadings
+loadings_df <- as.data.frame(pca_result$rotation[, 1:2]) #pc1 and pc2
+loadings_df$variable <- rownames(loadings_df)
+
+# Scale loadings for arrow display
+scale_factor <- 3 
+
+
+pca_df <- pca_df %>%
+  mutate(Genus = case_when(
+    sp %in% c("DOWO", "RCWO") ~ "Dryobates",
+    sp %in% c("RHWO", "RBWO") ~ "Melanerpes",
+    sp %in% c("NOFL") ~ "Colaptes",
+    sp %in% c("PIWO") ~ "Dryocopus"
+  ))
+
+pca_plot <- ggplot() +
+  geom_point(data=pca_df,aes(x=PC1,y=PC2,color=sp,shape=Genus),size=2)+
+  geom_segment(data = loadings_df,
+               aes(x = 0, y = 0, xend = PC1 * scale_factor, yend = PC2 * scale_factor),
+               arrow = arrow(length = unit(0.2, "cm")),
+               color = "black") +
+  geom_text(data = loadings_df,
+            aes(x = PC1 * scale_factor * 1.1, y = PC2 * scale_factor * 1.1, label = variable),
+            color = "black", size = 3)+
+  scale_color_manual(values = sp_colors) +
+  scale_shape_manual(values = c("Dryobates"=16,"Melanerpes"=15,"Colaptes"=18,"Dryocopus"=17)) +
+
+  theme_minimal() +
+  #xlim(c(-2,2))+
+  #ylim(c(-2,2))+
+  labs(x = "PC1", y = "PC2", color = "Group", fill = "Group")
+
+ggsave("docs\\data\\output\\pca_plot.jpeg",plot=pca_plot,dpi=300,width =10,height=10)
+
+
+#with polygons
+hull_df <- pca_df %>%
+  group_by(sp) %>%
+  slice(chull(PC1, PC2))
+
+
+pca_plot_poly <- ggplot() +
+  geom_point(data=pca_df,aes(x=PC1,y=PC2,color=sp,shape=Genus),size=2)+
+  geom_segment(data = loadings_df,
+               aes(x = 0, y = 0, xend = PC1 * scale_factor, yend = PC2 * scale_factor),
+               arrow = arrow(length = unit(0.2, "cm")),
+               color = "black") +
+  geom_polygon(data = hull_df, aes(x = PC1, y = PC2, fill = sp, color = sp), alpha = 0.1)+
+
+  geom_text(data = loadings_df,
+            aes(x = PC1 * scale_factor * 1.1, y = PC2 * scale_factor * 1.1, label = variable),
+            color = "black", size = 3.5,fontface = 'bold')+
+  scale_color_manual(values = sp_colors) +
+  scale_shape_manual(values = c("Dryobates"=16,"Melanerpes"=15,"Colaptes"=18,"Dryocopus"=17)) +
+
+  theme_minimal() +
+  #xlim(c(-2,2))+
+  #ylim(c(-2,2))+
+  labs(x = "PC1", y = "PC2", color = "Group", fill = "Group")
+
+ggsave("docs\\data\\output\\pca_plot_poly.jpeg",plot=pca_plot_poly,dpi=300,width =10,height=10)
 
 
 
+#for 3D plot, need 3 d's
 
+pca_scores <- as.data.frame(pca_result$x[,1:3])
 
-
-pca_df <- data.frame(pca_scores, sp=hyper_data_wide$species)
+pca_df <- data.frame(pca_scores, sp=wide_hyper$species)
 RCWO <- as.matrix(pca_df[pca_df$sp=="RCWO", 1:3])
 RBWO <- as.matrix(pca_df[pca_df$sp=="RBWO", 1:3])
+RHWO <- as.matrix(pca_df[pca_df$sp=="RHWO", 1:3])
+DOWO <- as.matrix(pca_df[pca_df$sp=="DOWO", 1:3])
+NOFL <- as.matrix(pca_df[pca_df$sp=="NOFL", 1:3])
+PIWO <- as.matrix(pca_df[pca_df$sp=="PIWO", 1:3])
+
+hv_RCWO <- hypervolume_gaussian(RCWO)
+hv_RBWO <- hypervolume_gaussian(RBWO)
+hv_RHWO <- hypervolume_gaussian(RHWO)
+hv_DOWO <- hypervolume_gaussian(DOWO)
+hv_NOFL <- hypervolume_gaussian(NOFL)
+hv_PIWO <- hypervolume_gaussian(PIWO)
+hv_list <- hypervolume_join(hv_RCWO, hv_RBWO, hv_RHWO, hv_DOWO, hv_NOFL, hv_PIWO)
+
+# Visualize (3D)
+#plot(hv_list, pairwise = TRUE, colors = c("#08306B", "#4A1486", "#67000D","gray20","#B8860B","#006D2C"),show.3d = TRUE,show.density = T,show.contour=T)
+
+#plot(hv_list, pairwise = TRUE, colors = c("#08306B", "#4A1486", "#67000D","gray20","#B8860B","#006D2C"),
+#     show.3d = F, show.density = TRUE, show.contour = TRUE,show.random = F)
+
+# visualize (2D)
+#plot(hv_RCWO, col=rgb(1,0,0,0.3), pch=16)  # Red, semi-transparent
+#plot(hv_RBWO, col=rgb(0,0,1,0.3), pch=16, add=TRUE)  # Blue, overlay
+#legend("topright", legend=c("RCWO", "RBWO"), 
+#       col=c(rgb(1,0,0,0.3), rgb(0,0,1,0.3)), pch=16)
 
 
-hv_RCWO <- hypervolume_box(RCWO)
-hv_RBWO <- hypervolume_box(RBWO)
+
+#
 
 
-overlap <- hypervolume_overlap_statistics(hypervolume_set(hv_RCWO, hv_RBWO, check.memory=FALSE,verbose=T))
+
+#
+
+
+
+
+#now loop through each species and plot and extract the overlap for each of them for analysis
+
+#put final data somewhere
+o_tab <- data.frame()
+
+#get pca for all data for subsetting later
+#pca_df <- data.frame(pca_scores, sp=wide_hyper$species,plot=str_split_fixed(wide_hyper$plot, "_", n = 2)[,1],
+#                     burn=str_split_fixed(wide_hyper$plot, "_", n = 2)[,2])
+pca_df <- data.frame(pca_scores, sp=wide_hyper$species,plot=wide_hyper$plot)
+uni <- unique(wide_hyper$plot)
+for(i in 1:length(uni)){
+  #for each plot and burn combo, subset it...
+  temp_plot_burn <- subset(pca_df,pca_df$plot==uni[i])
+  #then check for the number of observations for each species
+  temp_count <- temp_plot_burn %>%
+    group_by(sp) %>%
+    summarise(unique_count = length(sp))
+  temp_plot <- unique(str_split_fixed(temp_plot_burn$plot, "_", n = 2)[,1])
+  temp_burn <- unique(str_split_fixed(temp_plot_burn$plot, "_", n = 2)[,1]) #unique(str_split_fixed(temp_plot_burn$plot, "_", n = 2)[,2])
+  
+  #for those species that have more than 3 observations, get overlap 
+  #       (needs to be at least 2 species)
+  if(length(unique(temp_plot_burn$sp))>=2){
+    temp_more_than_2 <- subset(temp_count,temp_count$unique_count>2)        #### adjust if you want
+
+    #are there enough species with more than 3 obs for a hypervolume overlap?
+    if(nrow(temp_more_than_2)>=2){
+      # for each species combination, get hypervolume 
+      # get combinations
+      
+      temp_hyper <- data.frame()
+      # for loop through each combo and bind it to temp_hyper
+      uni_combos <- as.data.frame(t(combn(temp_more_than_2$sp, 2)))
+      colnames(uni_combos) <- c("sp1", "sp2")
+       
+      for(h in 1:nrow(uni_combos)){
+        temp_combo <- uni_combos[h,]
+        
+        sp1 <- as.matrix(temp_plot_burn[temp_plot_burn$sp==temp_combo[,1], 1:num_pcs_to_keep])
+        sp2 <- as.matrix(temp_plot_burn[temp_plot_burn$sp==temp_combo[,2], 1:num_pcs_to_keep])
+        nsp1 <- nrow(sp1)
+        nsp2 <- nrow(sp2)
+        hv_sp1 <- hypervolume_gaussian(sp1)
+        hv_sp2 <- hypervolume_gaussian(sp2)
+
+        overlap <- hypervolume_overlap_statistics(hypervolume_set(hv_sp1, hv_sp2, check.memory=FALSE,verbose=T))
+        
+        #
+        temp_combo_out <- cbind(temp_plot,temp_burn,temp_combo[,1],temp_combo[,2],
+                                round(overlap[1],4),
+                                round(overlap[2],4),
+                                round(overlap[3],4),
+                                round(overlap[4],4),
+                                nsp1,nsp2)
+        colnames(temp_combo_out) <- c("plot","burn","sp1","sp2",
+                                      "jaccard_similarity","sorensen_similarity","frac_uni_sp1","frac_uni_sp2",
+                                      "n_sp1","n_sp2")
+        temp_hyper <- rbind(temp_hyper,temp_combo_out)
+
+      }
+      
+      #
+      #add the temp_hyper to the o_tab
+      o_tab <- rbind(o_tab,temp_hyper)
+    }#end if there's at least 2sp with 3obs or more
+  }# end if theres at least 2 sp check
+  
+  
+  
+  
+  #
+  
+  
+  
+}
+o_tab$jaccard_similarity <- as.numeric(o_tab$jaccard_similarity)
+o_tab$sorensen_similarity <- as.numeric(o_tab$sorensen_similarity)
+cor.test(o_tab$jaccard_similarity,o_tab$sorensen_similarity) #they are very correlated (0.99, p < 0.01)
+o_tab <- o_tab%>%
+    mutate(pair_id = paste(pmin(sp1, sp2), pmax(sp1, sp2), sep = "_"))
+
+#explore
+
+
+#num unique pairs
+funk(o_tab$pair_id) #13 out of a possible 15 if you ignore hairy
+#number of unique plots
+funk(o_tab$plot) #30  # if 3 is ok:32
+
+#o_tab$plot <- gsub("x", "", o_tab$plot)
+o_tab$plot <- factor(o_tab$plot, levels = sort(as.numeric(unique(o_tab$plot))))
+o_tab$site <- cut(as.numeric(o_tab$plot), breaks = c(0, 7, 14, 25, Inf),
+                         labels = c("Arcadia", "Greenwood", "Livingston", "Tall Timbers"))
+ggplot() + #, fill = plot
+  geom_histogram(data=o_tab, aes(x = jaccard_similarity,fill=site),bins = 30) +
+  scale_fill_manual(values = c("Arcadia" = "steelblue", "Greenwood" = "darkblue",
+                                "Livingston" = "orange", "Tall Timbers" = "red"))+
+  geom_density(data=o_tab, aes(x = jaccard_similarity))+
+  facet_grid(sp1 ~ sp2)+
+  
+  ylab("number_of_plots")+
+  xlab("Jaccard_similarity_overlap_proportion")
+
+otab <- o_tab
+otab$sp_combo <- paste0(otab$sp1,"-",otab$sp2)
+box_plot_overlap <- ggplot(data=otab, aes(y = jaccard_similarity,x=sp_combo)) + #, fill = plot
+  geom_boxplot(colour = "black") +
+  geom_jitter(aes(color=site))+
+  scale_y_continuous(limits=c(0,1),expand=c(0, 0))+ 
+
+  ylab("Jaccard_similarity_overlap_proportion")+
+  xlab("")+
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))#+  #theme_bw()
+
+ggsave("docs\\data\\output\\box_plot_overlap.jpeg",plot=box_plot_overlap,dpi=300,width =11,height=10)
+
+
+pca_plotting <- data.frame(pca_scores, sp=wide_hyper$species,plot=wide_hyper$plot,year=wide_hyper$year,burn=wide_hyper$burn)
+
+pca_plotting$plot <- factor(pca_plotting$plot, levels = sort(as.numeric(unique(pca_plotting$plot))))
+pca_plotting$site <- cut(as.numeric(pca_plotting$plot), breaks = c(0, 7, 14, 24, Inf),
+                         labels = c("Arcadia", "Greenwood", "Livingston", "Tall Timbers"))
+pca_plotting$year <- as.character(pca_plotting$year)
+
+table(pca_plotting$burn) #how many 1 vs 2-year burns are there?
+
+hull_df <- pca_plotting %>%
+  group_by(sp, plot) %>%
+  slice(chull(PC1, PC2))
+
+ggplot() +
+  geom_point(data = pca_plotting, aes(x = PC1, y = PC2, color = sp,shape=year)) +
+  scale_shape_manual(values = c("2025" = 17, "2026" = 16))+
+  scale_color_manual(values = sp_colors) +
+  geom_polygon(data = hull_df, aes(x = PC1, y = PC2, fill = sp, color = sp), alpha = 0.1) +
+  facet_wrap(~ plot, ncol = 7) +
+  ylab("PC2") +
+  xlab("PC1")
+
+ggplot() +
+  geom_point(data = pca_plotting, aes(x = PC1, y = PC2, color = sp,shape=burn)) +
+  scale_shape_manual(values = c("1" = 17, "2" = 16))+
+  scale_color_manual(values = sp_colors) +
+  geom_polygon(data = hull_df, aes(x = PC1, y = PC2, fill = sp, color = sp), alpha = 0.1) +
+  facet_wrap(~ plot, ncol = 7) +
+  ylab("PC2") +
+  xlab("PC1")
+
+
+
+#
+
+# plot, year and burn
+
+hull_df <- pca_plotting %>%
+  group_by(year,sp, plot) %>%
+  slice(chull(PC1, PC2))
+
+
+big_plot <- ggplot() +
+  geom_point(data = pca_plotting, aes(x = PC1, y = PC2, color = sp,shape=burn),size=1) +
+  scale_shape_manual(values = c("1" = 16, "2" = 17))+
+  scale_color_manual(values = sp_colors) +
+  geom_polygon(data = hull_df, aes(x = PC1, y = PC2, fill = sp, color = sp), alpha = 0.1) +
+  facet_wrap(plot~year, ncol = 7) +
+  ylab("PC2") +
+  xlab("PC1")
+
+ggsave("docs\\data\\output\\pca_by_year_plot_sp.jpeg",plot=big_plot,dpi=300,width =15,height=20)
+
+
+
+#
+
+
+
+
+
+
+
+#
+
+
+
+
+
+#
+
+
+
+
+
+#################################################
+###### get volume of each species at each plot for each year
+
+
+
+v_tab_year <- data.frame()
+pca_plotting$sp_p <- paste0(pca_plotting$sp,"_",pca_plotting$plot)
+uni <- unique(pca_plotting$sp_p)
+for(i in 1:length(uni)){
+  #for each species, plot and year combo, subset it...
+  temp_sp_p <- subset(pca_plotting,pca_plotting$sp_p==uni[i])
+  temp_count <- temp_sp_p %>%
+    group_by(year) %>%
+    summarise(unique_count = length(year))
+
+  # are there more than or equal to 3 obs for each year? if not, skip it
+  if(all(temp_count$unique_count>=3)&length(unique(temp_count$year))>=2){
+      temp_hyper <- data.frame()
+      temp_species <- unique(as.character(temp_sp_p$sp))
+      temp_plot <- unique(as.character(temp_sp_p$plot))
+      
+      
+      hv_25 <- subset(temp_sp_p,temp_sp_p$year=="2025")
+      temp_hv_25 <- hypervolume_gaussian(as.matrix(hv_25[, 1:3]))
+      volume_value_25 <- round(as.numeric(temp_hv_25@Volume),2)
+      
+      hv_26 <- subset(temp_sp_p,temp_sp_p$year=="2026")
+      temp_hv_26 <- hypervolume_gaussian(as.matrix(hv_26[, 1:3]))
+      volume_value_26 <- round(as.numeric(temp_hv_26@Volume),2)
+
+      distance_val <- hypervolume_distance(temp_hv_25, temp_hv_26, 
+                                           type = "centroid", num.points.max = 1000, check.memory = TRUE)
+        #
+      temp_hyper <- cbind(temp_sp_p$plot[1],temp_sp_p$sp[1],
+                                as.numeric(volume_value_25),
+                                as.numeric(volume_value_26),
+                                as.numeric(distance_val))
+      colnames(temp_hyper) <- c("plot","species","volume_25","volume_26","dist_25_26")
+      
+      #
+      #add the temp_hyper to the v_tab
+      v_tab_year <- rbind(v_tab_year,temp_hyper)
+  }#
+  #
+  
+  
+}
+
+
+
+
+v_tab_burn <- data.frame()
+pca_plotting$sp_p <- paste0(pca_plotting$sp,"_",pca_plotting$plot)
+uni <- unique(pca_plotting$sp_p)
+for(i in 1:length(uni)){
+  #for each species, plot and burn combo, subset it...
+  temp_sp_p <- subset(pca_plotting,pca_plotting$sp_p==uni[i])
+  temp_count <- temp_sp_p %>%
+    group_by(burn) %>%
+    summarise(unique_count = length(burn))
+
+  # are there more than or equal to 3 obs for each burn? if not, skip it
+  if(all(temp_count$unique_count>=3)&length(unique(temp_count$burn))>=2){
+      temp_hyper <- data.frame()
+      temp_species <- unique(as.character(temp_sp_p$sp))
+      temp_plot <- unique(as.character(temp_sp_p$plot))
+      
+      
+      hv_1 <- subset(temp_sp_p,temp_sp_p$burn=="1")
+      temp_hv_1 <- hypervolume_gaussian(as.matrix(hv_25[, 1:3]))
+      volume_value_1 <- round(as.numeric(temp_hv_1@Volume),2)
+      
+      hv_2 <- subset(temp_sp_p,temp_sp_p$burn=="2")
+      temp_hv_2 <- hypervolume_gaussian(as.matrix(hv_2[, 1:3]))
+      volume_value_2 <- round(as.numeric(temp_hv_2@Volume),2)
+
+      distance_val <- hypervolume_distance(temp_hv_1, temp_hv_2, 
+                                           type = "centroid", num.points.max = 1000, check.memory = TRUE)
+        #
+      temp_hyper <- cbind(temp_sp_p$plot[1],temp_sp_p$sp[1],
+                                as.numeric(volume_value_1),
+                                as.numeric(volume_value_2),
+                                as.numeric(distance_val))
+      colnames(temp_hyper) <- c("plot","species","volume_1","volume_2","dist_1_2")
+      #
+      #add the temp_hyper to the v_tab
+      v_tab_burn <- rbind(v_tab_burn,temp_hyper)
+  }#
+  #
+  
+  
+}
+
+
+
+#investigate, does volume or distance between years or burns vary among species?
+
+
+
+# add site
+v_tab_year$site <- cut(as.numeric(v_tab_year$plot), breaks = c(0, 7, 14, 24, Inf),
+                         labels = c("Arcadia", "Greenwood", "Livingston", "Tall Timbers"))
+v_tab_burn$site <- cut(as.numeric(v_tab_burn$plot), breaks = c(0, 7, 14, 24, Inf),
+                         labels = c("Arcadia", "Greenwood", "Livingston", "Tall Timbers"))
+v_tab_year[,3:5] <- lapply(v_tab_year[,3:5], as.numeric)
+v_tab_burn[,3:5] <- lapply(v_tab_burn[,3:5], as.numeric)
+
+#volume
+v_tab_year$diff <- v_tab_year$volume_26-v_tab_year$volume_25
+v_tab_burn$diff <- v_tab_burn$volume_2-v_tab_burn$volume_1
+
+#  by year
+box_plot_volume_diff_year <- ggplot(data=v_tab_year, aes(y = diff,x=species)) + #, fill = plot
+  geom_boxplot(colour = "black") +
+  geom_jitter(aes(color=site))+
+  scale_y_continuous(expand=c(0, 0))+ 
+
+  ylab("Hypervolume difference between 2026 to 2025")+
+  xlab("")+
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))#+  #theme_bw()
+
+ggsave("docs\\data\\output\\box_plot_volume_diff_year.jpeg",plot=box_plot_volume_diff_year,dpi=300,width =11,height=10)
+
+
+#  by burn
+
+box_plot_volume_diff_burn <- ggplot(data=v_tab_burn, aes(y = diff,x=species)) + #, fill = plot
+  geom_boxplot(colour = "black") +
+  geom_jitter(aes(color=site))+
+  scale_y_continuous(expand=c(0, 0))+ 
+
+  ylab("Hypervolume difference between two yr and one yr since burn")+
+  xlab("")+
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))#+  #theme_bw()
+
+ggsave("docs\\data\\output\\box_plot_volume_diff_burn.jpeg",plot=box_plot_volume_diff_burn,dpi=300,width =11,height=10)
+
+
+
+#
+
+
+#distance between centroids of hypervolumes
+
+
+#  by year
+box_plot_shift_diff_year <- ggplot(data=v_tab_year, aes(y = dist_25_26,x=species)) + #, fill = plot
+  geom_boxplot(colour = "black") +
+  geom_jitter(aes(color=site))+
+  scale_y_continuous(expand=c(0, 0))+ 
+
+  ylab("Hypervolume shift between 2026 to 2025")+
+  xlab("")+
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))#+  #theme_bw()
+
+ggsave("docs\\data\\output\\box_plot_shift_diff_year.jpeg",plot=box_plot_shift_diff_year,dpi=300,width =11,height=10)
+
+#  by burn
+
+box_plot_shift_diff_burn <- ggplot(data=v_tab_burn, aes(y = dist_1_2,x=species)) + #, fill = plot
+  geom_boxplot(colour = "black") +
+  geom_jitter(aes(color=site))+
+  scale_y_continuous(expand=c(0, 0))+ 
+
+  ylab("Hypervolume shift between 2yr to 1yr since burn")+
+  xlab("")+
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))#+  #theme_bw()
+
+ggsave("docs\\data\\output\\box_plot_shift_diff_burn.jpeg",plot=box_plot_shift_diff_burn,dpi=300,width =11,height=10)
+
+
+
+
+
+#
+
+
+
+
+#are volume changes and shift changes correlated?
+
+cor.test(v_tab_burn$diff,v_tab_burn$dist_1_2)  # cor = 0.411 p = 0.02  kinda, not really
+cor.test(v_tab_year$diff,v_tab_year$dist_25_26)# cor = -0.08 p = 0.54  no
+
+
+
+#####
+# PERMANOVA to see if PC1-3 differ by groupings
+
+# get veg data for PERMANOVA
+
+pca_dat_veg  <- veg_data %>%
+  select(-X,-Plot_ID)
+
+
+pca_veg_result <- prcomp(pca_dat_veg, scale. = T, center = TRUE) #scales it since there are outliers
+
+pca_scores <- as.data.frame(pca_veg_result$x[,1])
+
+pca_veg_df <- data.frame(pca_scores, plot=veg_data$Plot_ID)
+
+colnames(pca_veg_df) <- c("veg_PC1","plot")
+
+
+
+
+#get foraging obs for permanova
+
+
+pca_dat  <- wide_hyper %>%
+  select(-row_id,-species,-plot,-year,-burn,-`0`)
+
+wide_hyper$plot <- as.numeric(wide_hyper$plot)
+perm_dat <- wide_hyper %>%
+  left_join(pca_veg_df,by='plot')
+perm_dat <- perm_dat %>%
+  mutate(
+    burn_interval = case_when(
+      plot <15 ~ "one_year",
+      plot >14 ~"two_year")
+  )
+mat <- abs(perm_dat[,6:25]) #this is the log of the proportion of time,
+#                             so it's all negatives or 0, so take abs() for vegdist
+mat$`0` <- NULL #too similar to ground
+dist_mat <- vegdist(mat, method = "bray")
+dist_mat <- vegdist(decostand(mat,"hellinger"), method = "euclidean")
+
+
+
+# do species differ?
+perm_mod <- adonis2(dist_mat ~ perm_dat$sp, permutations = 999,
+                    by = "margin")
+perm_mod
+#yes: F = 38.043, p = 0.001
+
+# when randomizing obs within species, does burn interval matter?
+perm_mod <- adonis2(dist_mat ~ perm_dat$burn_interval,  permutations = 999,
+                    strata = perm_dat$sp,by = "margin")
+perm_mod
+#no: F = 4.7004, p = 0.31
+# there appears to be no effect when accounting for species, 
+#    but individual species may still differ.
+
+
+
+
+#what about in terms of activity irregardless of time spent?
+
+mat_binary <- mat
+mat_binary[mat_binary > 0] <- 1
+dist_mat <- vegdist(mat_binary, method = "jaccard",binary = T)
+
+perm_mod <- adonis2(dist_mat ~ perm_dat$burn_interval,  permutations = 999,
+                    strata = perm_dat$sp,by = "margin")
+perm_mod
+#     F    Pr(>F)  
+# 6.4192   0.088
+
+#Or on the original data as a gower
+
+gower_mat <- hyper_df2%>%
+  select(-species,-plot,-year,-burn)
+gower_mat[,1:8] <- lapply(gower_mat[,1:8], as.factor)
+gower_mat$time <- as.numeric(gower_mat$time)
+dist_mat <- cluster::daisy(gower_mat, metric = "gower")
+gower_dat <- hyper_df2%>%
+  select(species,plot,year,burn)
+
+#plot it PCoA
+
+pcoa_result <- ape::pcoa(dist_mat)
+
+# Extract scores for first two axes
+data.scores <- as.data.frame(pcoa_result$vectors[, 1:2])
+#data.scores <- as.data.frame(pcoa_result$points)  #Using the scores function from vegan to extract 
+data.scores$sp <- hyper_df2$species  #  create a column of species names, from the original data frame 
+
+data.scores$plot <- hyper_df2$plot
+data.scores$burn <- hyper_df2$burn
+
+#data.scores$sp_time <- paste(data.scores$sp,)
+data.scores <- data.scores %>%
+  mutate(sp_fire = paste0(sp, "_", burn))
+
+var_explained <- pcoa_result$values$Relative_eig[1:2] * 100  # First two axes
+xlab <- paste0("PCoA Axis 1 (", round(var_explained[1], 1), "%)")
+ylab <- paste0("PCoA Axis 2 (", round(var_explained[2], 1), "%)")
+
+pcoa_plot <- ggplot(data.scores, aes(x= Axis.1, y= Axis.2, col=sp)) + #denote groupings by color "col" and shape
+  geom_point(aes(size=burn)) +#adds points
+  #geom_text(aes(label=rownames(data.scores)),hjust=0, vjust=0)+#adds island names
+  #stat_ellipse() +#adds ellipses
+  geom_convexhull(aes(fill = sp), alpha = 0.1)+ # for convex hull
+  theme_bw() +
+#  xlim(-1.5, 1.5)+
+ # ylim(-1.5,1.5)+
+    labs(title = "Combined PCoA Plot",
+       x = xlab,
+       y = ylab)
+
+
+
+
+
+
+# analysis for gower dist
+
+
+perm_mod <- adonis2(dist_mat ~ gower_dat$burn,  permutations = 999,
+                    strata = gower_dat$species,by = "margin")
+perm_mod
+
+
+
+
+
+# how does it look for each species?
+
+#   RBWO
+wide_sub <- subset(wide_hyper,wide_hyper$species=="RBWO")
+pca_dat  <- wide_hyper %>%
+  select(-row_id,-species,-plot,-year,-burn,-`0`)
+
+wide_hyper$plot <- as.numeric(wide_hyper$plot)
+perm_dat <- wide_hyper %>%
+  left_join(pca_veg_df,by='plot')
+perm_dat <- perm_dat %>%
+  mutate(
+    burn_interval = case_when(
+      plot <15 ~ "one_year",
+      plot >14 ~"two_year")
+  )
+mat <- abs(perm_dat[,6:25]) #this is the log of the proportion of time,
+#                             so it's all negatives or 0, so take abs() for vegdist
+mat$`0` <- NULL #too similar to ground
+dist_mat <- vegdist(mat, method = "jaccard")
+
+
+
+# do species differ?
+perm_mod <- adonis2(dist_mat ~ perm_dat$sp, permutations = 999,
+                    by = "margin")
+
+
+#
 
 ```
+
+
+
+
+
+```{r}
+#| eval: false
+#| echo: false
+#| message: false
+#| include: false
+
+
+# need to get a PC for veg data for the model and get similar index for point count data, which is by spxplot combo
+
+
+#PCA on veg data, forest characteristics
+
+pca_dat_veg  <- veg_data %>%
+  select(-X,-Plot_ID)
+
+
+pca_veg_result <- prcomp(pca_dat_veg, scale. = T, center = TRUE) #scales it since there are outliers
+plot(pca_veg_result, type = "l") #skree plot, first 2 axis matter most
+biplot(pca_veg_result)
+
+num_pcs_to_keep <- 2
+pca_scores <- as.data.frame(pca_veg_result$x[,1:num_pcs_to_keep])
+
+pca_veg_df <- data.frame(pca_scores, plot=veg_data$Plot_ID)
+
+pca_veg_df$site <- cut(as.numeric(pca_veg_df$plot), breaks = c(0, 7, 14, 24, Inf),
+                         labels = c("Arcadia", "Greenwood", "Livingston", "Tall Timbers"))
+
+loadings_df <- as.data.frame(pca_veg_result$rotation[, 1:2]) #pc1 and pc2
+loadings_df$variable <- rownames(loadings_df)
+
+# Scale loadings for arrow display
+scale_factor <- 3 
+
+pca_veg_plot <- ggplot() +
+  geom_point(data=pca_veg_df,aes(x=PC1,y=PC2,color=site),size=2)+
+  geom_segment(data = loadings_df,
+               aes(x = 0, y = 0, xend = PC1 * scale_factor, yend = PC2 * scale_factor),
+               arrow = arrow(length = unit(0.2, "cm")),
+               color = "black") +
+  geom_text(data = loadings_df,
+            aes(x = PC1 * scale_factor * 1.1, y = PC2 * scale_factor * 1.1, label = variable),
+            color = "black", size = 3)+
+    geom_text(data = pca_veg_df,
+            aes(x = PC1 , y = PC2+0.1 , label = plot),
+            color = "black", size = 3)+
+  scale_fill_manual(values = c("Arcadia" = "steelblue", "Greenwood" = "darkblue",
+                                "Livingston" = "orange", "Tall Timbers" = "red"))+
+  theme_minimal() +
+  #xlim(c(-2,2))+
+  #ylim(c(-2,2))+
+  labs(x = "PC1", y = "PC2", color = "Group", fill = "Group")
+
+ggsave("docs\\data\\output\\pca_veg_plot.jpeg",plot=pca_veg_plot,dpi=300,width =10,height=10)
+
+
+
+# point_count
+
+#summary_pc_df <- point_count_data %>%
+#  group_by(year,point_id)%>%
+#  summarise()                          #######################################
+
+#combine pca_veg_df and ____ with otab (behavior pca)
+
+#pca_veg_df
+
+otab$plot <- as.character(otab$plot)
+pca_veg_df$plot <- as.character((pca_veg_df$plot))
+
+pca_veg_df_simple <- pca_veg_df%>%
+  select(-PC2,-site)%>%
+  rename(veg_pc1 = PC1)
+
+
+data_for_model <- otab %>%
+  left_join(pca_veg_df_simple,by="plot")
+
+#plot(data_for_model$veg_pc1,data_for_model$jaccard_similarity) # not much going on here...
+
+
+
+#model
+shapiro.test(data_for_model$jaccard_similarity)#it's not normal
+
+#o_mod <- lme4::lmer(jaccard_similarity~veg_pc1+(1|sp1)+(1|sp2)+(1|pair_id),data=data_for_model)
+library(glmmTMB)
+
+#beta family can't have exact 0s or 1s so jitter them away
+
+set.seed(123)
+
+data_for_model$prop_adj <- data_for_model$jaccard_similarity
+zeros <- data_for_model$prop_adj == 0
+ones  <- data_for_model$prop_adj == 1
+
+data_for_model$prop_adj[zeros] <- runif(sum(zeros), min = 0.0001, max = 0.001)
+data_for_model$prop_adj[ones]  <- 1 - runif(sum(ones), min = 0.0001, max = 0.001)
+
+o_mod <- glmmTMB(prop_adj~veg_pc1+(1|sp1)+(1|sp2)+(1|pair_id),family=beta_family(),data=data_for_model)
+
+
+```
+
+
 
 This page was updated:
 ```{r}
