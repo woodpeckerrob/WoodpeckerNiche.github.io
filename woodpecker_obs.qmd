@@ -32,6 +32,8 @@ Woodpecker observation data collected thus far. Data is arranged by plot, specie
   library(geosphere)
   library(stars)
   library(caret)
+  #install_github("pmartinezarbizu/pairwiseAdonis/pairwiseAdonis")
+  library(pairwiseAdonis)
 
 }
 
@@ -454,9 +456,6 @@ sp_comp_plot
 hist
 ```
 
-
-
-
 ```{r}
 #| echo: false
 #| message: false
@@ -472,9 +471,6 @@ pivoted_data <- summary_table %>%
   pivot_wider(names_from = X3_Plot_number, values_from = count, values_fill = list(count = 0))
 
 ```
-
-
-
 
 ```{r March Observations}
 #| echo: false
@@ -501,7 +497,6 @@ if (length(zero_sum_columns) > 0) {
 print(kable(tab, caption = paste("March observations by species and plot")))
 ```
 
-
 ```{r April Observations}
 #| echo: false
 #| message: false
@@ -526,7 +521,6 @@ if (length(zero_sum_columns) > 0) {
 #| include: false
 print(kable(tab, caption = paste("April observations by species and plot")))
 ```
-
 
 ```{r May Observations}
 #| echo: false
@@ -553,7 +547,6 @@ if (length(zero_sum_columns) > 0) {
 print(kable(tab, caption = paste("May observations by species and plot")))
 ```
 
-
 ```{r June Observations}
 #| echo: false
 #| message: false
@@ -579,7 +572,6 @@ if (length(zero_sum_columns) > 0) {
 print(kable(tab, caption = paste("June observations by species and plot")))
 ```
 
-
 ```{r July Observations}
 #| echo: false
 #| message: false
@@ -604,7 +596,6 @@ if (length(zero_sum_columns) > 0) {
 #| include: false
 print(kable(tab, caption = paste("July observations by species and plot")))
 ```
-
 
 ```{r August Observations}
 #| echo: false
@@ -833,8 +824,6 @@ plot_species_counts <- ggplot(sum_tab, aes(x = plot, y = count, fill = fire)) +
   theme_bw()+
   theme(strip.text = element_blank(), legend.position = "none")
 ```
-
-
 
 Now let's see how this looks in multidimensional space. We use a principle coordinate analysis since we are dealing with categorical variables such as the percentage of time gleaning from live secondary branches compared to hawking. We are also interested in time since fire (1 or more than 1 year (coded as 2)). Let's combine both foraging mode and substrate and see how all species divide multivariate space.
 
@@ -1111,14 +1100,14 @@ pcoa_plot2 <- ggplot(data.scores, aes(x = Axis.1, y = Axis.2)) +
 pcoa_plot2
 ```
 
-
-```{r}
-#| eval: false
+```{r PERMANOVA Betadisper and overlap}
 #| echo: false
 #| message: false
 #| include: false
-##############################################
-##### getting overlap #####
+
+#------------------------#
+###    formatting     ###
+
 
 #make month col
 #df$month_name <- format(df$X6_date, format = "%B")
@@ -1200,32 +1189,23 @@ hyper_df2$month <- NULL
 
 #hyper_df2$foraging_type <- NULL
 
-#
 
 
+hyper_df2$burn <- str_split_fixed(hyper_df2$plot, "_", n = 2)[,2]
+hyper_df2$plot <- gsub("_","",substr(hyper_df2$plot, 1, 2))
+
+hyper_df2$site <- cut(as.numeric(hyper_df2$plot), breaks = c(0, 7, 14, 25, Inf),
+                         labels = c("Arcadia", "Greenwood", "Livingston", "Tall Timbers"))
+
+hyper_df2 <- hyper_df2 %>% relocate(year,species,site,plot,burn,time,foraging_type)
+hyper_df2 <- hyper_df2[order(hyper_df2$plot,hyper_df2$year,hyper_df2$species),]
+
+hyper_df2o <- hyper_df2
+
+#----- end formatting
 
 
-#
-
-
-
-
-
-
-
-#
-
-
-
-
-#
-
-
-
-
-
-
-
+#correlation::correlation(hyper_df2, include_factors = TRUE)
 
 
 #
@@ -1234,36 +1214,24 @@ hyper_df2$month <- NULL
 
 
 
-##### species by plot ######
+#############################################
+##########   species by plot    ###########
 
 
-#
+#loops needed are length of uni
 
 
+# Loop through each uniqu combo of species and plot to adjust time spent for each observation
+# obs time / sum(total time observed for that species at that plot)
 
 
-
-
-#
-
-
-#plot by species, breakdown for overlap
-
+uni <- unique(hyper_df2[, c("species", "plot")])   # 154 species-plot combinations 
+#                                                    out of a total of 480 possible 
+#                                                    pairs across 32 plots.
 
 #prep dummy table for for() loop
 hyper_df_proptime <- data.frame()
 
-
-#loops needed are length of uni
-hyper_df2o <- hyper_df2
-hyper_df2$burn <- str_split_fixed(hyper_df2$plot, "_", n = 2)[,2]
-hyper_df2$plot <- gsub("_","",substr(hyper_df2$plot, 1, 2))
-uni <- unique(hyper_df2[, c("species", "plot")])   # 158 species-plot combinations 
-#                                                    out of a total of 480 possible 
-#                                                    pairs across 32 plots.
-
-# Loop through each uniqu combo of species and plot to adjust time spent for each observation
-# obs time / sum(total time observed for that species at that plot)
 for(i in 1:nrow(uni)) {
   current_species <- uni$species[i]
   current_plot <- uni$plot[i]
@@ -1286,46 +1254,48 @@ for(i in 1:nrow(uni)) {
 #log the time to truncate teh outliers. however, if only 1 sample was taken, 
 #   then the proportion will be 1 and log(1) = 0 so it will be all 0s 
 
-hyper_df_proptime$time <- log(hyper_df_proptime$time)
+#hyper_df_proptime$time <- abs(log(hyper_df_proptime$time))
 
 #remove rows with all 0s
-hyper_df_proptime <- subset(hyper_df_proptime,hyper_df_proptime$time<0)
+hyper_df_proptime <- subset(hyper_df_proptime,hyper_df_proptime$time>0)
+
+hyper_df_proptime$month <- 2
 
 #hyper_df_proptime <- hyper_df2
 pivot_sp <- hyper_df_proptime %>%
   mutate(row_id = row_number()) %>%
-  select(row_id,species,plot,year,burn)
+  select(row_id,year,species,site,plot,burn,month)
 pivot_f <- hyper_df_proptime %>%
   mutate(row_id = row_number()) %>%
   pivot_wider(names_from = foraging_type, values_from = time, values_fill = NA)%>%
-  select(-species,-plot,-year,-burn,-substrate,-where,-decay_bin,-tree_type,-height_bin,-tree_bin)
+  select(-species,-plot,-year,-burn,-substrate,-where,-decay_bin,-tree_type,-height_bin,-tree_bin,-site,-month)
 pivot_s <- hyper_df_proptime %>%
   mutate(row_id = row_number()) %>%
   pivot_wider(names_from = substrate, values_from = time, values_fill = NA)%>%
-  select(-species,-plot,-year,-burn,-foraging_type,-where,-decay_bin,-tree_type,-height_bin,-tree_bin)
+  select(-species,-plot,-year,-burn,-foraging_type,-where,-decay_bin,-tree_type,-height_bin,-tree_bin,-site,-month)
 pivot_w <- hyper_df_proptime %>%
   mutate(row_id = row_number()) %>%
   pivot_wider(names_from = where, values_from = time, values_fill = NA)%>%
-  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-decay_bin,-tree_type,-height_bin,-tree_bin,
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-decay_bin,-tree_type,-height_bin,-tree_bin,-site,-month,
          -air,-ground,-other) # in substrates
 pivot_d <- hyper_df_proptime %>%
   mutate(row_id = row_number()) %>%
   pivot_wider(names_from = decay_bin, values_from = time, values_fill = NA)%>%
-  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-height_bin,-tree_bin,
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-height_bin,-tree_bin,-site,-month,
          -air,-ground) #these are in substrate
 pivot_t <- hyper_df_proptime %>%
   mutate(row_id = row_number()) %>%
   pivot_wider(names_from = tree_type, values_from = time, values_fill = NA)%>%
-  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-decay_bin,-height_bin,-tree_bin,
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-decay_bin,-height_bin,-tree_bin,-site,-month,
          -`NA`) #this is ground, which is substrate
 pivot_h <- hyper_df_proptime %>%
   mutate(row_id = row_number()) %>%
   pivot_wider(names_from = height_bin, values_from = time, values_fill = NA)%>%
-  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-decay_bin,-tree_bin)
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-decay_bin,-tree_bin,-site,-month)
 pivot_tree <- hyper_df_proptime %>%
   mutate(row_id = row_number()) %>%
   pivot_wider(names_from = tree_bin, values_from = time, values_fill = NA)%>%
-  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-decay_bin,-height_bin,
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-decay_bin,-height_bin,-site,-month,
          -not_tree)
 
 #combine
@@ -1341,55 +1311,1014 @@ wide_hyper <- pivot_sp%>%
 wide_hyper[is.na(wide_hyper)] <- 0
 
 
-
+# end formatting
 ####
-pca_dat  <- wide_hyper %>%
-  select(-row_id,-species,-plot,-year,-burn,-`0`)
 
 
-#comp_df <- compositions::acomp(pca_dat )
-#clr_df <- compositions::clr(comp_df)
-#clr_df <- as.data.frame(clr_df)
-#dist_matrix <- vegdist(df, method = "jaccard")
-#check multivariate normality
-#library(caret)
-#caret::findLinearCombos(pca_dat)
 
-# ground is predicted by any other 'not ground' column, so we can get rid of it. 
-# pine is predicted by 'not hardwood'
-#live tree is predicted by 'not dead tree'
-# hawking is explained by the 'air' substrate
-#pca_dat <- pca_dat%>%
-#  select(-ground,-Hardwood,-dead_tree,-Hawking)
-#caret::findLinearCombos(pca_dat) #that fixed it
 
-#mvn_result <- MVN::mvn(data=clr_df)
-#mvnormtest::mshapiro.test(t(pca_dat)) 
-#Matrix::rankMatrix(pca_dat)
-# PCA
+# loop through each plot, 
+# subset the data for only species with more than 3 obs
+# get a distance matrix for that plot
+# get PERMANOVA results
+#    get pairwise estimates for each species pair
+# get Betadisper results
+#    get pairwise betadisper estimates
+# get pairwise hypervolume overlap for each species pair
 
-pca_result <- prcomp(pca_dat, scale. = T, center = TRUE) #scales it since there are outliers
+#pca before subsetting
+wide_hyper_pca_df <- wide_hyper%>% select(-row_id,-year,-species,-site,-plot,-burn,-month)
 
-# hellinger vegdist(decostand(comm,"hellinger"), "euclidean")
-
-pca_result <- prcomp(decostand(pca_dat,"hellinger"), scale. = T, center = TRUE) #scales it since there are outliers
-plot(pca_result, type = "l") #skree plot, first 2 axis matter most
-biplot(pca_result)
-
+pca_result <- prcomp(wide_hyper_pca_df, scale. = T, center = TRUE) #scales it since there are outliers
 num_pcs_to_keep <- 3
 pca_scores <- as.data.frame(pca_result$x[,1:num_pcs_to_keep])
+pca_df <- data.frame(pca_scores, sp=wide_hyper$species,plot=wide_hyper$plot)
 
+
+
+
+#unique plot to loop through
+uni <- unique(wide_hyper$plot)
+c_name_list <- c("level","plot","analysis","grouping","sp1","sp2","model_df","residual_df","total_df","R2","f_stat","p_val","fdr_adjusted_p_val",
+                 "jaccard_similarity","sorensen_similarity","frac_uni_sp1","frac_uni_sp2")
+results_df <- data.frame()
+
+
+#start the loop to build the dataframe
+for(i in 1:length(uni)){
+  #subset the ith plot
+  wide_temp <- subset(wide_hyper,wide_hyper$plot==uni[i])
+  #subset species with fewer than 3 obs
+  n_per_sp <- wide_temp%>%
+    group_by(species)%>%
+    summarise(count=n())%>%
+    ungroup()
+  sp_to_keep <- n_per_sp%>%
+    filter(count>=3) #filter for those with only 3 obs
+  wide_temp <- wide_temp%>%
+    filter(species %in% c(sp_to_keep$species))
+  
+  pca_df_temp <- pca_df%>%
+    filter(plot==uni[i])%>%
+    filter(sp %in% c(sp_to_keep$species))
+
+  #make a dist_matrix
+  #  first separate the data to the matrix elements and the other info
+  wide_temp_meta <- wide_temp%>%
+    select(year,species,site,plot,burn,month)
+  wide_temp_dist <- wide_temp%>%
+    select(-row_id,-year,-species,-site,-plot,-burn,-month)
+  
+  #####          PERMANOVA          #####
+  dist_mat <- vegdist(wide_temp_dist, method = "bray")
+  #dist_mat <- vegdist(decostand(mat,"hellinger"), method = "euclidean")
+  perm_mod <- adonis2(dist_mat ~ wide_temp_meta$species, permutations = 999,
+                    by = "margin")
+  perm_results <- cbind("plot",uni[i],"permanova","global","","",
+                        perm_mod$Df[1],perm_mod$Df[2],perm_mod$Df[3],
+                        round(perm_mod$R2[1],4),round(perm_mod$'F'[1],4),round(perm_mod$`Pr(>F)`[1],4),"",
+                        "","","","")
+  colnames(perm_results) <- c_name_list
+  
+  #####          pairwise PERMANOVA         #####
+  pairwise_temp <- pairwise.adonis2(dist_mat ~ species,data=wide_temp_meta)
+  pairwise_fdr_temp <- pairwise.adonis2(dist_mat ~ species,data=wide_temp_meta,p.adjust.m="fdr")
+
+  pairwise_results <- data.frame()
+  for(h in 2:length(pairwise_temp)){
+    #pair_temp <- pairwise_temp[h]
+    pair1 <- substr(names(pairwise_temp[h]),1,4)
+    pair2 <- substr(names(pairwise_temp[h]),9,12)
+    mod_df <- pairwise_temp[h][[1]][1,"Df"]
+    res_df <- pairwise_temp[h][[1]][2,"Df"]
+    tot_df <- pairwise_temp[h][[1]][3,"Df"]
+    R2 <- round(pairwise_temp[h][[1]][1, "R2"],4)
+    f <- round(pairwise_temp[h][[1]][1, "F"],4)
+    p <- round(pairwise_temp[h][[1]][1, "Pr(>F)"],4)
+    p_adjusted <- round(pairwise_fdr_temp[h][[1]][1, "Pr(>F)"],4)
+    temp_results <- cbind("plot",uni[i],"permanova","pair",pair1,pair2,mod_df,res_df,tot_df,R2,f,p,p_adjusted,
+                          "","","","")
+    colnames(temp_results) <- c_name_list
+    pairwise_results <- rbind(pairwise_results,temp_results)
+  }
+  
+  
+  
+  #####             betadisper           #####
+  beta <- betadisper(dist_mat, group = wide_temp_meta$species, type = "median")
+
+  beta_mod <- permutest(beta, permutations = 999)
+  beta_results <- cbind("plot",uni[i],"betadispersion","global","","",
+                    beta_mod$tab$Df[1],beta_mod$tab$Df[2],"",
+                    "",round(beta_mod$tab$'F'[1],4),round(beta_mod$tab$`Pr(>F)`[1],4),"",
+                    "","","","")
+  colnames(beta_results) <- c_name_list
+  pairwise_betamod <- permutest(beta, pairwise=TRUE)
+  pairwise_betamod_p_vals_unadjusted <- as.data.frame(pairwise_betamod$pairwise$permuted)
+  pairwise_betamod_p_vals_fdr_adjusted <- as.data.frame(p.adjust(pairwise_betamod$pairwise$permuted, method = "fdr"))
+  
+  pairwise_beta_results <- data.frame()
+  for(j in 1:nrow(pairwise_betamod_p_vals_unadjusted)){
+    #pair_temp <- pairwise_temp[h]
+    pair1 <- substr(rownames(pairwise_betamod_p_vals_unadjusted)[j],1,4)
+    pair2 <- substr(rownames(pairwise_betamod_p_vals_unadjusted)[j],6,9)
+    mod_df <- ""
+    res_df <- ""
+    tot_df <- ""
+    R2 <- ""
+    f <- ""
+    p <- round(pairwise_betamod_p_vals_unadjusted[j,1],4)
+    p_adjusted <- round(pairwise_betamod_p_vals_fdr_adjusted[j,1],4)
+    temp_results <- cbind("plot",uni[i],"betadispersion","pair",pair1,pair2,mod_df,res_df,tot_df,R2,f,p,p_adjusted,
+                          "","","","")
+    colnames(temp_results) <- c_name_list 
+    pairwise_beta_results <- rbind(pairwise_beta_results,temp_results)
+  }
+  
+  beta_results <- rbind(beta_results,pairwise_beta_results)
+  
+  
+  ####             hypervolume                ####
+  
+  
+  
+  
+  #
+  
+  temp_count <- pca_df_temp %>%
+    group_by(sp) %>%
+    summarise(unique_count = length(sp))
+
+  uni_combos <- as.data.frame(t(combn(temp_count$sp, 2)))
+  colnames(uni_combos) <- c("sp1", "sp2")
+  pairwise_hyper_results <- data.frame()
+
+      for(k in 1:nrow(uni_combos)){
+        temp_combo <- uni_combos[k,]
+        
+        sp1 <- as.matrix(pca_df_temp[pca_df_temp$sp==temp_combo[,1], 1:num_pcs_to_keep])
+        sp2 <- as.matrix(pca_df_temp[pca_df_temp$sp==temp_combo[,2], 1:num_pcs_to_keep])
+        #nsp1 <- nrow(sp1)
+        #nsp2 <- nrow(sp2)
+        hv_sp1 <- hypervolume_gaussian(sp1)
+        hv_sp2 <- hypervolume_gaussian(sp2)
+
+        overlap <- hypervolume_overlap_statistics(hypervolume_set(hv_sp1, hv_sp2, check.memory=FALSE,verbose=T))
+        
+        #
+        temp_combo_out <- cbind("plot",uni[i],"hypervolume_overlap","pair",temp_combo$sp1,temp_combo$sp2,"","","","","","","", ###########
+                                round(overlap[1],4),
+                                round(overlap[2],4),
+                                round(overlap[3],4),
+                                round(overlap[4],4))#,
+                                #nsp1,nsp2)
+        colnames(temp_combo_out) <- c_name_list
+        pairwise_hyper_results <- rbind(pairwise_hyper_results,temp_combo_out)
+
+      }
+      
+
+
+
+  
+  
+  
+  
+  #
+  
+  
+  
+  
+  
+  #
+  
+  
+  
+  
+  ####     combine data before end of loop    ####
+  
+  plot_results <- rbind(perm_results,pairwise_results,beta_results,pairwise_hyper_results)
+      
+      
+      
+  
+  wide_temp_meta_parms <- cbind(unique(wide_temp_meta$plot),as.character(wide_temp_meta$site[1]),nrow(wide_temp_meta),length(unique(wide_temp_meta$species)))
+  wide_temp_meta_parms <- as.data.frame(wide_temp_meta_parms)
+  colnames(wide_temp_meta_parms) <- c("plot","site","total_plot_obs","num_sp")
+  
+  plot_results <- plot_results%>%
+    left_join(wide_temp_meta_parms,by = "plot")
+  
+  #number of obs per species
+  n_per_sp <- as.data.frame(n_per_sp)
+  colnames(n_per_sp) <- c("sp1","num_obs_sp1")
+  
+  plot_results <- plot_results%>%
+    left_join(n_per_sp,"sp1")
+  
+  colnames(n_per_sp) <- c("sp2","num_obs_sp2")
+
+  plot_results <- plot_results%>%
+    left_join(n_per_sp,"sp2")
+  
+  #add beta disper distances
+  
+  b_dist<- data.frame(sp1=rownames(beta$group.distances),
+                      avg_dist_to_median=round(beta$group.distances,4))
+  colnames(b_dist) <- c("sp1","avg_dist_to_median_sp1")
+  plot_results <- plot_results%>%
+    left_join(b_dist,"sp1")
+  
+    colnames(b_dist) <- c("sp2","avg_dist_to_median_sp2")
+  plot_results <- plot_results%>%
+    left_join(b_dist,"sp2")
+  
+  
+    # get metrics on species like volume
+  
+  vol_data <- data.frame()
+  for(l in 1:length(sp_to_keep$species)){
+    temp_sp <- sp_to_keep$species[l]
+    sp <- as.matrix(pca_df_temp[pca_df_temp$sp==temp_sp, 1:num_pcs_to_keep])
+    hv_sp <- hypervolume_gaussian(sp)
+    volume_value <- round(as.numeric(hv_sp@Volume),2)
+    temp_vol_dat <- cbind(temp_sp,volume_value)
+    vol_data <- rbind(vol_data,temp_vol_dat)
+  }
+  
+  colnames(vol_data) <- c("sp1","sp1_volume")
+  plot_results <- plot_results%>%
+    left_join(vol_data,"sp1")
+  
+  colnames(vol_data) <- c("sp2","sp2_volume")
+  plot_results <- plot_results%>%
+    left_join(vol_data,"sp2")
+    
+  #combine with empty or previous run's data
+  
+  
+  results_df <- rbind(results_df,plot_results)
+
+}
+
+results_df_plot <- results_df
+
+
+#
+
+
+
+
+
+
+#
+
+
+
+
+
+
+
+#
+
+
+
+
+
+
+
+#
+
+
+
+
+
+
+#
+
+
+
+
+
+#############################################
+##########   species by site    ###########
+
+
+#loops needed are length of uni
+
+
+# Loop through each uniqu combo of species and plot to adjust time spent for each observation
+# obs time / sum(total time observed for that species at that plot)
+
+
+uni <- unique(hyper_df2[, c("species", "site")])   # 23 species-site combinations 
+#                                                   
+
+#prep dummy table for for() loop
+hyper_df_proptime <- data.frame()
+
+for(i in 1:nrow(uni)) {
+  current_species <- uni$species[i]
+  current_site <- uni$site[i]
+  
+    # Subset data for this combination
+  subset_data <- hyper_df2[hyper_df2$species == current_species & 
+                           hyper_df2$site == current_site, ]
+  temp_sum <- sum(subset_data$time)
+  subset_data$time <- subset_data$time/temp_sum
+  hyper_df_proptime <- rbind(hyper_df_proptime,subset_data)
+  
+
+}#end for loop
+
+
+#data now has proportion of time spent doing that activity relative to all observations of that species in that plot
+#head(hyper_df_proptime)
+
+
+#log the time to truncate teh outliers. however, if only 1 sample was taken, 
+#   then the proportion will be 1 and log(1) = 0 so it will be all 0s 
+
+#hyper_df_proptime$time <- abs(log(hyper_df_proptime$time))
+
+#remove rows with all 0s
+hyper_df_proptime <- subset(hyper_df_proptime,hyper_df_proptime$time>0)
+
+hyper_df_proptime$month <- 2
+
+#hyper_df_proptime <- hyper_df2
+pivot_sp <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  select(row_id,year,species,site,burn,month)
+pivot_f <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = foraging_type, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-substrate,-where,-decay_bin,-tree_type,-height_bin,-tree_bin,-site,-month)
+pivot_s <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = substrate, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-where,-decay_bin,-tree_type,-height_bin,-tree_bin,-site,-month)
+pivot_w <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = where, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-decay_bin,-tree_type,-height_bin,-tree_bin,-site,-month,
+         -air,-ground,-other) # in substrates
+pivot_d <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = decay_bin, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-height_bin,-tree_bin,-site,-month,
+         -air,-ground) #these are in substrate
+pivot_t <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = tree_type, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-decay_bin,-height_bin,-tree_bin,-site,-month,
+         -`NA`) #this is ground, which is substrate
+pivot_h <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = height_bin, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-decay_bin,-tree_bin,-site,-month)
+pivot_tree <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = tree_bin, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-decay_bin,-height_bin,-site,-month,
+         -not_tree)
+
+#combine
+wide_hyper <- pivot_sp%>%
+  left_join(pivot_f,by="row_id")%>%
+  left_join(pivot_s,by="row_id")%>%
+  left_join(pivot_w,by="row_id")%>%
+  left_join(pivot_d,by="row_id")%>%
+  left_join(pivot_t,by="row_id")%>%
+  left_join(pivot_h,by="row_id")%>%
+  left_join(pivot_tree,by="row_id")
+
+wide_hyper[is.na(wide_hyper)] <- 0
+
+
+# end formatting
+####
+
+
+
+
+# loop through each plot, 
+# subset the data for only species with more than 3 obs
+# get a distance matrix for that plot
+# get PERMANOVA results
+#    get pairwise estimates for each species pair
+# get Betadisper results
+#    get pairwise betadisper estimates
+# get pairwise hypervolume overlap for each species pair
+
+#pca before subsetting
+wide_hyper_pca_df <- wide_hyper%>% select(-row_id,-year,-species,-site,-burn,-month)
+
+pca_result <- prcomp(wide_hyper_pca_df, scale. = T, center = TRUE) #scales it since there are outliers
+num_pcs_to_keep <- 3
+pca_scores <- as.data.frame(pca_result$x[,1:num_pcs_to_keep])
+pca_df <- data.frame(pca_scores, sp=wide_hyper$species,site=wide_hyper$site)
+
+
+
+
+#unique plot to loop through
+uni <- unique(wide_hyper$site)
+c_name_list <- c("level","plot","analysis","grouping","sp1","sp2","model_df","residual_df","total_df","R2","f_stat","p_val","fdr_adjusted_p_val",
+                 "jaccard_similarity","sorensen_similarity","frac_uni_sp1","frac_uni_sp2")
+results_df_site <- data.frame()
+
+
+#start the loop to build the dataframe
+for(i in 1:length(uni)){
+  #subset the ith plot
+  wide_temp <- subset(wide_hyper,wide_hyper$site==uni[i])
+  #subset species with fewer than 3 obs
+  n_per_sp <- wide_temp%>%
+    group_by(species)%>%
+    summarise(count=n())%>%
+    ungroup()
+  sp_to_keep <- n_per_sp%>%
+    filter(count>=3) #filter for those with only 3 obs
+  wide_temp <- wide_temp%>%
+    filter(species %in% c(sp_to_keep$species))
+  
+  pca_df_temp <- pca_df%>%
+    filter(site==uni[i])%>%
+    filter(sp %in% c(sp_to_keep$species))
+
+  #make a dist_matrix
+  #  first separate the data to the matrix elements and the other info
+  wide_temp_meta <- wide_temp%>%
+    select(year,species,site,burn,month)
+  wide_temp_dist <- wide_temp%>%
+    select(-row_id,-year,-species,-site,,-burn,-month)
+  
+  #####          PERMANOVA          #####
+  dist_mat <- vegdist(wide_temp_dist, method = "bray")
+  #dist_mat <- vegdist(decostand(mat,"hellinger"), method = "euclidean")
+  perm_mod <- adonis2(dist_mat ~ wide_temp_meta$species, permutations = 999,
+                    by = "margin")
+  perm_results <- cbind("site","","permanova","global","","",
+                        perm_mod$Df[1],perm_mod$Df[2],perm_mod$Df[3],
+                        round(perm_mod$R2[1],4),round(perm_mod$'F'[1],4),round(perm_mod$`Pr(>F)`[1],4),"",
+                        "","","","")
+  colnames(perm_results) <- c_name_list
+  
+  #####          pairwise PERMANOVA         #####
+  pairwise_temp <- pairwise.adonis2(dist_mat ~ species,data=wide_temp_meta)
+  pairwise_fdr_temp <- pairwise.adonis2(dist_mat ~ species,data=wide_temp_meta,p.adjust.m="fdr")
+
+  pairwise_results <- data.frame()
+  for(h in 2:length(pairwise_temp)){
+    #pair_temp <- pairwise_temp[h]
+    pair1 <- substr(names(pairwise_temp[h]),1,4)
+    pair2 <- substr(names(pairwise_temp[h]),9,12)
+    mod_df <- pairwise_temp[h][[1]][1,"Df"]
+    res_df <- pairwise_temp[h][[1]][2,"Df"]
+    tot_df <- pairwise_temp[h][[1]][3,"Df"]
+    R2 <- round(pairwise_temp[h][[1]][1, "R2"],4)
+    f <- round(pairwise_temp[h][[1]][1, "F"],4)
+    p <- round(pairwise_temp[h][[1]][1, "Pr(>F)"],4)
+    p_adjusted <- round(pairwise_fdr_temp[h][[1]][1, "Pr(>F)"],4)
+    temp_results <- cbind("site","","permanova","pair",pair1,pair2,mod_df,res_df,tot_df,R2,f,p,p_adjusted,
+                          "","","","")
+    colnames(temp_results) <- c_name_list
+    pairwise_results <- rbind(pairwise_results,temp_results)
+  }
+  
+  
+  
+  #####             betadisper           #####
+  beta <- betadisper(dist_mat, group = wide_temp_meta$species, type = "median")
+
+  beta_mod <- permutest(beta, permutations = 999)
+  beta_results <- cbind("site","","betadispersion","global","","",
+                    beta_mod$tab$Df[1],beta_mod$tab$Df[2],"",
+                    "",round(beta_mod$tab$'F'[1],4),round(beta_mod$tab$`Pr(>F)`[1],4),"",
+                    "","","","")
+  colnames(beta_results) <- c_name_list
+  pairwise_betamod <- permutest(beta, pairwise=TRUE)
+  pairwise_betamod_p_vals_unadjusted <- as.data.frame(pairwise_betamod$pairwise$permuted)
+  pairwise_betamod_p_vals_fdr_adjusted <- as.data.frame(p.adjust(pairwise_betamod$pairwise$permuted, method = "fdr"))
+  
+  pairwise_beta_results <- data.frame()
+  for(j in 1:nrow(pairwise_betamod_p_vals_unadjusted)){
+    #pair_temp <- pairwise_temp[h]
+    pair1 <- substr(rownames(pairwise_betamod_p_vals_unadjusted)[j],1,4)
+    pair2 <- substr(rownames(pairwise_betamod_p_vals_unadjusted)[j],6,9)
+    mod_df <- ""
+    res_df <- ""
+    tot_df <- ""
+    R2 <- ""
+    f <- ""
+    p <- round(pairwise_betamod_p_vals_unadjusted[j,1],4)
+    p_adjusted <- round(pairwise_betamod_p_vals_fdr_adjusted[j,1],4)
+    temp_results <- cbind("site","","betadispersion","pair",pair1,pair2,mod_df,res_df,tot_df,R2,f,p,p_adjusted,
+                          "","","","")
+    colnames(temp_results) <- c_name_list 
+    pairwise_beta_results <- rbind(pairwise_beta_results,temp_results)
+  }
+  
+  beta_results <- rbind(beta_results,pairwise_beta_results)
+  
+  
+  ####             hypervolume                ####
+  
+  
+  
+  
+  #
+  
+  temp_count <- pca_df_temp %>%
+    group_by(sp) %>%
+    summarise(unique_count = length(sp))
+
+  uni_combos <- as.data.frame(t(combn(temp_count$sp, 2)))
+  colnames(uni_combos) <- c("sp1", "sp2")
+  pairwise_hyper_results <- data.frame()
+
+      for(k in 1:nrow(uni_combos)){
+        temp_combo <- uni_combos[k,]
+        
+        sp1 <- as.matrix(pca_df_temp[pca_df_temp$sp==temp_combo[,1], 1:num_pcs_to_keep])
+        sp2 <- as.matrix(pca_df_temp[pca_df_temp$sp==temp_combo[,2], 1:num_pcs_to_keep])
+        #nsp1 <- nrow(sp1)
+        #nsp2 <- nrow(sp2)
+        hv_sp1 <- hypervolume_gaussian(sp1)
+        hv_sp2 <- hypervolume_gaussian(sp2)
+
+        overlap <- hypervolume_overlap_statistics(hypervolume_set(hv_sp1, hv_sp2, check.memory=FALSE,verbose=T))
+        
+        #
+        temp_combo_out <- cbind("site","","hypervolume_overlap","pair",temp_combo$sp1,temp_combo$sp2,"","","","","","","", ###########
+                                round(overlap[1],4),
+                                round(overlap[2],4),
+                                round(overlap[3],4),
+                                round(overlap[4],4))#,
+                                #nsp1,nsp2)
+        colnames(temp_combo_out) <- c_name_list
+        pairwise_hyper_results <- rbind(pairwise_hyper_results,temp_combo_out)
+
+      }
+      
+
+
+  
+  #
+  
+  
+  
+  
+  
+  ####     combine data before end of loop    ####
+  
+  plot_results <- rbind(perm_results,pairwise_results,beta_results,pairwise_hyper_results)
+      
+      
+      
+  
+  wide_temp_meta_parms <- cbind(as.character(wide_temp_meta$site[1]),nrow(wide_temp_meta),length(unique(wide_temp_meta$species)))
+  wide_temp_meta_parms <- as.data.frame(wide_temp_meta_parms)
+  colnames(wide_temp_meta_parms) <- c("site","total_plot_obs","num_sp")
+  
+  plot_results <- cbind(plot_results,wide_temp_meta_parms)
+  
+  #number of obs per species
+  n_per_sp <- as.data.frame(n_per_sp)
+  colnames(n_per_sp) <- c("sp1","num_obs_sp1")
+  
+  plot_results <- plot_results%>%
+    left_join(n_per_sp,"sp1")
+  
+  colnames(n_per_sp) <- c("sp2","num_obs_sp2")
+
+  plot_results <- plot_results%>%
+    left_join(n_per_sp,"sp2")
+  
+  #add beta disper distances
+  
+  b_dist<- data.frame(sp1=rownames(beta$group.distances),
+                      avg_dist_to_median=round(beta$group.distances,4))
+  colnames(b_dist) <- c("sp1","avg_dist_to_median_sp1")
+  plot_results <- plot_results%>%
+    left_join(b_dist,"sp1")
+  
+    colnames(b_dist) <- c("sp2","avg_dist_to_median_sp2")
+  plot_results <- plot_results%>%
+    left_join(b_dist,"sp2")
+  
+  
+    # get metrics on species like volume
+  
+  vol_data <- data.frame()
+  for(l in 1:length(sp_to_keep$species)){
+    temp_sp <- sp_to_keep$species[l]
+    sp <- as.matrix(pca_df_temp[pca_df_temp$sp==temp_sp, 1:num_pcs_to_keep])
+    hv_sp <- hypervolume_gaussian(sp)
+    volume_value <- round(as.numeric(hv_sp@Volume),2)
+    temp_vol_dat <- cbind(temp_sp,volume_value)
+    vol_data <- rbind(vol_data,temp_vol_dat)
+  }
+  
+  colnames(vol_data) <- c("sp1","sp1_volume")
+  plot_results <- plot_results%>%
+    left_join(vol_data,"sp1")
+  
+  colnames(vol_data) <- c("sp2","sp2_volume")
+  plot_results <- plot_results%>%
+    left_join(vol_data,"sp2")
+    
+  #combine with empty or previous run's data
+  
+  
+  results_df_site <- rbind(results_df_site,plot_results)
+
+}
+
+#results_df_site
+
+
+
+
+
+
+
+
+
+#
+
+
+
+
+
+#
+
+
+
+
+
+
+
+
+###################################################
+##########   species by all (global)    ###########
+
+
+#loops needed are length of uni
+
+
+# Loop through each uniqu combo of species and plot to adjust time spent for each observation
+# obs time / sum(total time observed for that species at that plot)
+
+
+uni <- unique(hyper_df2[, "species"])   # 6 species combinations 
+#                                                   
+
+#prep dummy table for for() loop
+hyper_df_proptime <- data.frame()
+
+for(i in 1:length(uni)) {
+  current_species <- uni[i]
+
+    # Subset data for this combination
+  subset_data <- hyper_df2[hyper_df2$species == current_species ,]
+  temp_sum <- sum(subset_data$time)
+  subset_data$time <- subset_data$time/temp_sum
+  hyper_df_proptime <- rbind(hyper_df_proptime,subset_data)
+  
+
+}#end for loop
+
+
+#data now has proportion of time spent doing that activity relative to all observations of that species in that plot
+#head(hyper_df_proptime)
+
+
+#log the time to truncate teh outliers. however, if only 1 sample was taken, 
+#   then the proportion will be 1 and log(1) = 0 so it will be all 0s 
+
+#hyper_df_proptime$time <- abs(log(hyper_df_proptime$time))
+
+#remove rows with all 0s
+hyper_df_proptime <- subset(hyper_df_proptime,hyper_df_proptime$time>0)
+
+hyper_df_proptime$month <- 2
+
+#hyper_df_proptime <- hyper_df2
+pivot_sp <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  select(row_id,year,species,site,burn,month)
+pivot_f <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = foraging_type, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-substrate,-where,-decay_bin,-tree_type,-height_bin,-tree_bin,-site,-month)
+pivot_s <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = substrate, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-where,-decay_bin,-tree_type,-height_bin,-tree_bin,-site,-month)
+pivot_w <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = where, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-decay_bin,-tree_type,-height_bin,-tree_bin,-site,-month,
+         -air,-ground,-other) # in substrates
+pivot_d <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = decay_bin, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-height_bin,-tree_bin,-site,-month,
+         -air,-ground) #these are in substrate
+pivot_t <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = tree_type, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-decay_bin,-height_bin,-tree_bin,-site,-month,
+         -`NA`) #this is ground, which is substrate
+pivot_h <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = height_bin, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-decay_bin,-tree_bin,-site,-month)
+pivot_tree <- hyper_df_proptime %>%
+  mutate(row_id = row_number()) %>%
+  pivot_wider(names_from = tree_bin, values_from = time, values_fill = NA)%>%
+  select(-species,-plot,-year,-burn,-foraging_type,-substrate,-where,-tree_type,-decay_bin,-height_bin,-site,-month,
+         -not_tree)
+
+#combine
+wide_hyper <- pivot_sp%>%
+  left_join(pivot_f,by="row_id")%>%
+  left_join(pivot_s,by="row_id")%>%
+  left_join(pivot_w,by="row_id")%>%
+  left_join(pivot_d,by="row_id")%>%
+  left_join(pivot_t,by="row_id")%>%
+  left_join(pivot_h,by="row_id")%>%
+  left_join(pivot_tree,by="row_id")
+
+wide_hyper[is.na(wide_hyper)] <- 0
+
+
+# end formatting
+####
+
+
+
+
+# loop through each plot, 
+# subset the data for only species with more than 3 obs
+# get a distance matrix for that plot
+# get PERMANOVA results
+#    get pairwise estimates for each species pair
+# get Betadisper results
+#    get pairwise betadisper estimates
+# get pairwise hypervolume overlap for each species pair
+
+#pca before subsetting
+wide_hyper_pca_df <- wide_hyper%>% select(-row_id,-year,-species,-burn,-month,-site) #-site
+
+pca_result <- prcomp(wide_hyper_pca_df, scale. = T, center = TRUE) #scales it since there are outliers
+num_pcs_to_keep <- 3
+pca_scores <- as.data.frame(pca_result$x[,1:num_pcs_to_keep])
 pca_df <- data.frame(pca_scores, sp=wide_hyper$species)
 
-#check for outliers
-outlier_flags <- pca_df %>%
-  mutate(across(c(PC1, PC2, PC3), 
-                ~ (. < quantile(., 0.25, na.rm = TRUE) - 1.5 * IQR(., na.rm = TRUE)) |
-                  (. > quantile(., 0.75, na.rm = TRUE) + 1.5 * IQR(., na.rm = TRUE)),
-                .names = "{.col}_outlier"))
-#inspect outliers
-outliers <- wide_hyper[outlier_flags$PC1_outlier | outlier_flags$PC2_outlier | outlier_flags$PC3_outlier, ]
 
+
+
+#unique plot to loop through
+uni <- unique(wide_hyper$species)#############################################################################################################################
+c_name_list <- c("level","plot","analysis","grouping","sp1","sp2","model_df","residual_df","total_df","R2","f_stat","p_val","fdr_adjusted_p_val",
+                 "jaccard_similarity","sorensen_similarity","frac_uni_sp1","frac_uni_sp2")
+results_df_global <- data.frame()
+
+
+#start the loop to build the dataframe
+{
+  #subset the ith plot
+  wide_temp <- wide_hyper#subset(wide_hyper,wide_hyper$site==uni[i])
+  #subset species with fewer than 3 obs
+  n_per_sp <- wide_temp%>%
+    group_by(species)%>%
+    summarise(count=n())%>%
+    ungroup()
+  sp_to_keep <- n_per_sp%>%
+    filter(count>=3) #filter for those with only 3 obs
+  wide_temp <- wide_temp%>%
+    filter(species %in% c(sp_to_keep$species))
+  
+  pca_df_temp <- pca_df%>%
+    #filter(site==uni[i])%>%
+    filter(sp %in% c(sp_to_keep$species))
+
+  #make a dist_matrix
+  #  first separate the data to the matrix elements and the other info
+  wide_temp_meta <- wide_temp%>%
+    select(year,species,site,burn,month)
+  wide_temp_dist <- wide_temp%>%
+    select(-row_id,-year,-species,-site,,-burn,-month)
+  
+  #####          PERMANOVA          #####
+  dist_mat <- vegdist(wide_temp_dist, method = "bray")
+  #dist_mat <- vegdist(decostand(mat,"hellinger"), method = "euclidean")
+  perm_mod <- adonis2(dist_mat ~ wide_temp_meta$species, permutations = 999,
+                    by = "margin")
+  perm_results <- cbind("global","","permanova","global","","",
+                        perm_mod$Df[1],perm_mod$Df[2],perm_mod$Df[3],
+                        round(perm_mod$R2[1],4),round(perm_mod$'F'[1],4),round(perm_mod$`Pr(>F)`[1],4),"",
+                        "","","","")
+  colnames(perm_results) <- c_name_list
+  
+  #####          pairwise PERMANOVA         #####
+  pairwise_temp <- pairwise.adonis2(dist_mat ~ species,data=wide_temp_meta)
+  pairwise_fdr_temp <- pairwise.adonis2(dist_mat ~ species,data=wide_temp_meta,p.adjust.m="fdr")
+
+  pairwise_results <- data.frame()
+  for(h in 2:length(pairwise_temp)){
+    #pair_temp <- pairwise_temp[h]
+    pair1 <- substr(names(pairwise_temp[h]),1,4)
+    pair2 <- substr(names(pairwise_temp[h]),9,12)
+    mod_df <- pairwise_temp[h][[1]][1,"Df"]
+    res_df <- pairwise_temp[h][[1]][2,"Df"]
+    tot_df <- pairwise_temp[h][[1]][3,"Df"]
+    R2 <- round(pairwise_temp[h][[1]][1, "R2"],4)
+    f <- round(pairwise_temp[h][[1]][1, "F"],4)
+    p <- round(pairwise_temp[h][[1]][1, "Pr(>F)"],4)
+    p_adjusted <- round(pairwise_fdr_temp[h][[1]][1, "Pr(>F)"],4)
+    temp_results <- cbind("global","","permanova","pair",pair1,pair2,mod_df,res_df,tot_df,R2,f,p,p_adjusted,
+                          "","","","")
+    colnames(temp_results) <- c_name_list
+    pairwise_results <- rbind(pairwise_results,temp_results)
+  }
+  
+  
+  
+  #####             betadisper           #####
+  beta <- betadisper(dist_mat, group = wide_temp_meta$species, type = "median")
+
+  beta_mod <- permutest(beta, permutations = 999)
+  beta_results <- cbind("global","","betadispersion","global","","",
+                    beta_mod$tab$Df[1],beta_mod$tab$Df[2],"",
+                    "",round(beta_mod$tab$'F'[1],4),round(beta_mod$tab$`Pr(>F)`[1],4),"",
+                    "","","","")
+  colnames(beta_results) <- c_name_list
+  pairwise_betamod <- permutest(beta, pairwise=TRUE)
+  pairwise_betamod_p_vals_unadjusted <- as.data.frame(pairwise_betamod$pairwise$permuted)
+  pairwise_betamod_p_vals_fdr_adjusted <- as.data.frame(p.adjust(pairwise_betamod$pairwise$permuted, method = "fdr"))
+  
+  pairwise_beta_results <- data.frame()
+  for(j in 1:nrow(pairwise_betamod_p_vals_unadjusted)){
+    #pair_temp <- pairwise_temp[h]
+    pair1 <- substr(rownames(pairwise_betamod_p_vals_unadjusted)[j],1,4)
+    pair2 <- substr(rownames(pairwise_betamod_p_vals_unadjusted)[j],6,9)
+    mod_df <- ""
+    res_df <- ""
+    tot_df <- ""
+    R2 <- ""
+    f <- ""
+    p <- round(pairwise_betamod_p_vals_unadjusted[j,1],4)
+    p_adjusted <- round(pairwise_betamod_p_vals_fdr_adjusted[j,1],4)
+    temp_results <- cbind("global","","betadispersion","pair",pair1,pair2,mod_df,res_df,tot_df,R2,f,p,p_adjusted,
+                          "","","","")
+    colnames(temp_results) <- c_name_list 
+    pairwise_beta_results <- rbind(pairwise_beta_results,temp_results)
+  }
+  
+  beta_results <- rbind(beta_results,pairwise_beta_results)
+  
+  
+  ####             hypervolume                ####
+  
+  
+  
+  
+  #
+  
+  temp_count <- pca_df_temp %>%
+    group_by(sp) %>%
+    summarise(unique_count = length(sp))
+
+  uni_combos <- as.data.frame(t(combn(temp_count$sp, 2)))
+  colnames(uni_combos) <- c("sp1", "sp2")
+  pairwise_hyper_results <- data.frame()
+
+      for(k in 1:nrow(uni_combos)){
+        temp_combo <- uni_combos[k,]
+        
+        sp1 <- as.matrix(pca_df_temp[pca_df_temp$sp==temp_combo[,1], 1:num_pcs_to_keep])
+        sp2 <- as.matrix(pca_df_temp[pca_df_temp$sp==temp_combo[,2], 1:num_pcs_to_keep])
+        #nsp1 <- nrow(sp1)
+        #nsp2 <- nrow(sp2)
+        hv_sp1 <- hypervolume_gaussian(sp1)
+        hv_sp2 <- hypervolume_gaussian(sp2)
+
+        overlap <- hypervolume_overlap_statistics(hypervolume_set(hv_sp1, hv_sp2, check.memory=FALSE,verbose=T))
+        
+        #
+        temp_combo_out <- cbind("global","","hypervolume_overlap","pair",temp_combo$sp1,temp_combo$sp2,"","","","","","","", 
+                                round(overlap[1],4),
+                                round(overlap[2],4),
+                                round(overlap[3],4),
+                                round(overlap[4],4))#,
+                                #nsp1,nsp2)
+        colnames(temp_combo_out) <- c_name_list
+        pairwise_hyper_results <- rbind(pairwise_hyper_results,temp_combo_out)
+
+      }
+      
+
+
+  
+  #
+  
+  
+  
+  
+  
+  ####     combine data before end of loop    ####
+  
+  plot_results <- rbind(perm_results,pairwise_results,beta_results,pairwise_hyper_results)
+      
+      
+      
+  
+  wide_temp_meta_parms <- cbind("NA",nrow(wide_temp_meta),length(unique(wide_temp_meta$species)))
+  wide_temp_meta_parms <- as.data.frame(wide_temp_meta_parms)
+  colnames(wide_temp_meta_parms) <- c("site","total_plot_obs","num_sp")
+  
+  plot_results <- cbind(plot_results,wide_temp_meta_parms)
+  
+  #number of obs per species
+  n_per_sp <- as.data.frame(n_per_sp)
+  colnames(n_per_sp) <- c("sp1","num_obs_sp1")
+  
+  plot_results <- plot_results%>%
+    left_join(n_per_sp,"sp1")
+  
+  colnames(n_per_sp) <- c("sp2","num_obs_sp2")
+
+  plot_results <- plot_results%>%
+    left_join(n_per_sp,"sp2")
+  
+  #add beta disper distances
+  
+  b_dist<- data.frame(sp1=rownames(beta$group.distances),
+                      avg_dist_to_median=round(beta$group.distances,4))
+  colnames(b_dist) <- c("sp1","avg_dist_to_median_sp1")
+  plot_results <- plot_results%>%
+    left_join(b_dist,"sp1")
+  
+    colnames(b_dist) <- c("sp2","avg_dist_to_median_sp2")
+  plot_results <- plot_results%>%
+    left_join(b_dist,"sp2")
+  
+  
+    # get metrics on species like volume
+  
+  vol_data <- data.frame()
+  for(l in 1:length(sp_to_keep$species)){
+    temp_sp <- sp_to_keep$species[l]
+    sp <- as.matrix(pca_df_temp[pca_df_temp$sp==temp_sp, 1:num_pcs_to_keep])
+    hv_sp <- hypervolume_gaussian(sp)
+    volume_value <- round(as.numeric(hv_sp@Volume),2)
+    temp_vol_dat <- cbind(temp_sp,volume_value)
+    vol_data <- rbind(vol_data,temp_vol_dat)
+  }
+  
+  colnames(vol_data) <- c("sp1","sp1_volume")
+  plot_results <- plot_results%>%
+    left_join(vol_data,"sp1")
+  
+  colnames(vol_data) <- c("sp2","sp2_volume")
+  plot_results <- plot_results%>%
+    left_join(vol_data,"sp2")
+    
+  #combine with empty or previous run's data
+  
+  
+  results_df_global <- rbind(results_df_global,plot_results)
+
+}
+
+
+results_all <- rbind(results_df_global,results_df_site,results_df_plot)
+
+write.csv(results_all,"docs/data/output/multivariate_results_table.csv")
+
+```
+
+
+
+
+
+
+#
+
+
+
+
+
+
+
+
+
+
+```{r old hypervolume code}
 
 # explore data
 RCWO <- as.matrix(pca_df[pca_df$sp=="RCWO", 1:num_pcs_to_keep])
@@ -1536,6 +2465,12 @@ o_tab <- data.frame()
 #get pca for all data for subsetting later
 #pca_df <- data.frame(pca_scores, sp=wide_hyper$species,plot=str_split_fixed(wide_hyper$plot, "_", n = 2)[,1],
 #                     burn=str_split_fixed(wide_hyper$plot, "_", n = 2)[,2])
+
+pca_veg_result <- prcomp(wide_temp_dist, scale. = T, center = TRUE) #scales it since there are outliers
+
+
+num_pcs_to_keep <- 3
+pca_scores <- as.data.frame(pca_veg_result$x[,1:num_pcs_to_keep])
 pca_df <- data.frame(pca_scores, sp=wide_hyper$species,plot=wide_hyper$plot)
 uni <- unique(wide_hyper$plot)
 for(i in 1:length(uni)){
@@ -2068,10 +3003,6 @@ perm_mod <- adonis2(dist_mat ~ perm_dat$sp, permutations = 999,
 
 ```
 
-
-
-
-
 ```{r}
 #| eval: false
 #| echo: false
@@ -2176,9 +3107,8 @@ o_mod <- glmmTMB(prop_adj~veg_pc1+(1|sp1)+(1|sp2)+(1|pair_id),family=beta_family
 
 ```
 
-
-
 This page was updated:
+
 ```{r}
 #| echo: false
 #| results: 'asis'

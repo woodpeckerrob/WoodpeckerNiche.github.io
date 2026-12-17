@@ -36,7 +36,7 @@ plot_one <- function(plot_id) {
   ggplot() +
     geom_sf(data = plots %>% filter(Plot_ID == plot_id), fill = "grey90", color = "black") +
     geom_sf(data = tls_subset %>% filter(Plot_ID == plot_id), aes(color = percent_vertical_cover), size = 3) +
-    geom_sf(data = snag_sf %>% filter(st_within(geometry, plots %>% filter(Plot_ID == plot_id), sparse = FALSE)),
+    geom_sf(data = snag_sf25 %>% filter(st_within(geometry, plots %>% filter(Plot_ID == plot_id), sparse = FALSE)),
             aes(fill = decay), size = 2, color = "black", shape=24) +
     scale_color_viridis_c() +
     theme_bw() +
@@ -58,7 +58,8 @@ plots <- st_read("C:\\Users\\rmeyer\\Documents\\WoodpeckerNiche\\docs\\data\\raw
 # load each raw data file
 
 #snag data
-s.dat <- read.csv("C:\\Users\\rmeyer\\Documents\\WoodpeckerNiche\\docs\\data\\raw\\form-1__snag-locs.csv")
+s.dat <- read.csv("C:\\Users\\rmeyer\\Documents\\WoodpeckerNiche\\docs\\data\\raw\\snags_2025.csv")
+s.dat2 <- read.csv("C:\\Users\\rmeyer\\Documents\\WoodpeckerNiche\\docs\\data\\raw\\snags_2026.csv")
 
 # remove na's in coordinates for snag data
 s.dat <- s.dat[!is.na(s.dat$lat_7_location),]
@@ -347,8 +348,10 @@ s.dat$true_long <- snag_coords[, 1] #doing this so it's retained in snag_sf
 s.dat$true_lat <- snag_coords[, 2]
 snag_sf <- st_as_sf(s.dat, coords = c("snag_lon", "snag_lat"), crs = 4326)
 
-snag_sf <- st_transform(snag_sf, crs = st_crs(plots))
+snag_sf25 <- st_transform(snag_sf, crs = st_crs(plots))
 
+snag_sf26 <- st_as_sf(s.dat2, coords = c("x", "y"), crs = 4326)
+snag_sf26 <- st_transform(snag_sf26, crs = st_crs(plots))
 
 
 ## plot
@@ -504,13 +507,9 @@ print(kable(hab_summary[,1:5], caption = paste("Habitat variables for each site.
 ##### getting summary data on snags ######
 
 
-# Assuming 'Plot_ID' is your unique polygon identifier
-
-# Step 1: Ensure matching CRS
-snag_sf <- st_transform(snag_sf, crs = st_crs(plots))
 
 # Step 2: Spatial join (points inherit polygon attributes)
-joined <- st_join(snag_sf, plots, left = FALSE)
+joined <- st_join(snag_sf25, plots, left = FALSE)
 
 # Step 3: Count number of points per polygon
 snag_tab <- joined %>%
@@ -530,7 +529,7 @@ plots_with_counts <- plots %>%
 
 
 # Step 1: Spatial join - assign plot info to each snag
-snags_with_plot <- st_join(snag_sf, plots, left = FALSE)
+snags_with_plot <- st_join(snag_sf26, plots, left = FALSE)
 
 # Step 2: Count snags per plot (only those that have snags)
 snag_counts <- snags_with_plot %>%
@@ -572,7 +571,7 @@ library(corrplot)
 library(RColorBrewer)
 temp <- as.data.frame(combo_plot_sum_df) %>% select(-Plot_ID,-geometry)
 
-corrplot(cor(temp))
+#corrplot(cor(temp))
 
 
 
@@ -598,7 +597,7 @@ snag_df <- snags_with_plot %>%
 #export snag_data
 # dont need some fields now though
 reduced_snags_with_plot <- snags_with_plot %>%
-  select(-title,-created_at,-uploaded_at,-X5_bearing,-X6_distance_m,-accuracy_7_location,
+  select(,-title,-created_at,-uploaded_at,-X5_bearing,-X6_distance_m,-accuracy_7_location,
          -lat_7_location,-long_7_location,-UTM_Northing_7_location,-UTM_Easting_7_location,-UTM_Zone_7_location,
          -BUFF_DIST,-ORIG_FID,-Shape_Leng,-ha,-Field,-ORIG_FID_1,-Shape_Le_1,-Shape_Area)
 st_write(reduced_snags_with_plot,"C:\\Users\\rmeyer\\Documents\\WoodpeckerNiche\\docs\\data\\output\\corrected_snag_points.shp",
@@ -656,7 +655,7 @@ snags_with_plot_clean <- snags_with_plot %>%
   mutate(
     species_group = case_when(
       grepl("hardwood|live oak|water oak|Quercus|sweetgum", X2_species, ignore.case = TRUE) ~ "Hardwood",
-      grepl("pine|pinus|PIEC|PITA|PIPA|PIEL", X2_species, ignore.case = TRUE) ~ "Pine",
+      #grepl("pine|pinus|PIEC|PITA|PIPA|PIEL", X2_species, ignore.case = TRUE) ~ "Pine",
       TRUE ~ "Unknown"
     ),
     decay_class = as.numeric(decay),
